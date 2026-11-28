@@ -1,11 +1,61 @@
-﻿import React from "react";
-import AppShell from "./shell/AppShell";
-import { ProjectProvider } from "./context/ProjectContext";
+﻿import React from 'react';
+import { StoreProvider, ToastProvider, useStore } from './app/store';
+import { ConfirmProvider } from './app/ui';
+import { EditorProvider } from './app/forms';
+import { useLocation } from './app/router';
+import Layout from './app/Layout';
+import Welcome from './app/views/Welcome';
+import Home from './app/views/Home';
+import Dates from './app/views/Dates';
+import Todos from './app/views/Todos';
+import Lawyer from './app/views/Lawyer';
+import Documents from './app/views/Documents';
+import Costs from './app/views/Costs';
+import Journal from './app/views/Journal';
+import Contacts from './app/views/Contacts';
+import Guide from './app/views/Guide';
+import Settings from './app/views/Settings';
+import ErrorBoundary from './app/ErrorBoundary';
+
+const VIEWS = {
+  home: Home,
+  dates: Dates,
+  todos: Todos,
+  lawyer: Lawyer,
+  documents: Documents,
+  costs: Costs,
+  journal: Journal,
+  contacts: Contacts,
+  guide: Guide,
+  settings: Settings,
+} as const;
+
+function Shell() {
+  const { data, activeCase } = useStore();
+  const { route } = useLocation();
+  if (!data.cases.length || !activeCase) return <Welcome />;
+  const View = VIEWS[route];
+  return (
+    <Layout>
+      <ErrorBoundary key={route}>
+        <View />
+      </ErrorBoundary>
+    </Layout>
+  );
+}
 
 export default function App() {
   return (
-    <ProjectProvider>
-      <AppShell />
-    </ProjectProvider>
+    <ErrorBoundary>
+      <StoreProvider>
+        <ToastProvider>
+          <ConfirmProvider>
+            <EditorProvider>
+              <Shell />
+            </EditorProvider>
+          </ConfirmProvider>
+        </ToastProvider>
+      </StoreProvider>
+    </ErrorBoundary>
   );
 }
