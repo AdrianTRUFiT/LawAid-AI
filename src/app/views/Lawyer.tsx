@@ -95,7 +95,7 @@ export default function Lawyer() {
       </div>
 
       {tab === 'overview' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_1.2fr] [&>*]:min-w-0">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-[1fr_1.2fr] [&>*]:min-w-0">
           <section>
             <SectionTitle>{hasLawyer ? 'Contact' : 'Who helps you'}</SectionTitle>
             {lawyer ? (
@@ -127,7 +127,7 @@ export default function Lawyer() {
                   <div className="mt-4 border-t border-line pt-3 text-sm">
                     <p className="mb-1 font-medium">Their office</p>
                     {staff.map((p) => (
-                      <p key={p.id} className="text-muted">
+                      <p key={p.id} className="text-muted [overflow-wrap:anywhere]">
                         {p.name}
                         {p.phone && ` · ${p.phone}`}
                         {p.email && ` · ${p.email}`}
@@ -313,7 +313,7 @@ function MeetingPrep() {
   const lawyerEmail = s.lawyer?.email;
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_1.1fr] [&>*]:min-w-0">
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-[1fr_1.1fr] [&>*]:min-w-0">
       <div className="space-y-6 no-print">
         <Card className="p-5">
           <h2 className="font-serif text-xl font-semibold">Get the most out of your next meeting</h2>
@@ -325,7 +325,7 @@ function MeetingPrep() {
             {openQ.length === 0 ? (
               <p className="text-sm text-muted">
                 No open questions.{' '}
-                <button className="font-medium text-accent underline" onClick={() => navigate('lawyer', { tab: 'questions' })}>
+                <button className="inline-link font-medium text-accent underline" onClick={() => navigate('lawyer', { tab: 'questions' })}>
                   Add some
                 </button>
               </p>

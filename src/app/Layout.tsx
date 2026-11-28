@@ -103,7 +103,7 @@ function AddMenu({ compact }: { compact?: boolean }) {
         {compact ? <span className="sr-only">Add</span> : 'Add'}
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 z-50 mt-2 w-64 overflow-hidden rounded-xl border border-line bg-white py-1 shadow-xl">
+        <div role="menu" className="absolute right-0 z-50 mt-2 max-h-[calc(100dvh-9.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] lg:max-h-[calc(100dvh-5rem)] w-64 overflow-y-auto overscroll-contain rounded-xl border border-line bg-white py-1 shadow-xl">
           {ADD_OPTIONS.map((o) => (
             <button
               key={o.kind}
@@ -195,7 +195,7 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
         value={q}
         onChange={(e) => setQ(e.target.value)}
         placeholder="Search dates, notes, documents, people…"
-        className="w-full rounded-lg border border-line px-3 py-2.5 text-[15px] focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
+        className="w-full rounded-lg border border-line px-3 py-2.5 text-base focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
       />
       <div className="mt-4 min-h-[6rem]">
         {!q.trim() ? (
@@ -231,7 +231,7 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
 export default function Layout({ children }: { children: React.ReactNode }) {
   const { route } = useLocation();
   const nav = useNav();
-  const { saveError } = useStore();
+  const { saveError, activeCase } = useStore();
   const [searchOpen, setSearchOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
 
@@ -250,6 +250,13 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     setMoreOpen(false);
     window.scrollTo(0, 0);
   }, [route]);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMoreOpen(false);
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [moreOpen]);
 
   const all = nav.flatMap((g) => g.items);
   const current = all.find((i) => i.route === route);
@@ -271,15 +278,27 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     </a>
   );
 
-  const mobileTabs: NavItem[] = [all[0], all[1], all[3], all[5]];
+  // Bottom tabs for phones and tablets (the sidebar takes over at 1024px+).
+  // Tablets (640px+) have room for two more tabs.
+  const SHORT: Partial<Record<Route, string>> = { documents: 'Docs', dates: 'Dates', todos: 'To-dos', lawyer: activeCase?.representation === 'lawyer' ? 'Lawyer' : 'Advice' };
+  const tabs: { item: NavItem; tabletOnly?: boolean }[] = [
+    { item: all[0] },
+    { item: all[1] },
+    { item: all[2], tabletOnly: true },
+    { item: all[3] },
+    { item: all[5] },
+    { item: all[6], tabletOnly: true },
+  ];
+  const onPhoneTab = tabs.some((t) => !t.tabletOnly && t.item.route === route);
+  const onTabletTab = tabs.some((t) => t.item.route === route);
 
   return (
-    <div className="min-h-screen md:flex">
+    <div className="min-h-screen lg:flex">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-[80] focus:rounded focus:bg-white focus:px-3 focus:py-2">
         Skip to content
       </a>
       {/* Desktop sidebar */}
-      <aside className="no-print hidden w-64 shrink-0 flex-col bg-ink px-3 py-5 md:sticky md:top-0 md:flex md:h-screen">
+      <aside className="no-print hidden w-64 shrink-0 flex-col bg-ink px-3 py-5 lg:sticky lg:top-0 lg:flex lg:h-screen">
         <a href="#/home" className="mb-5 flex items-center gap-2.5 px-2">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-ink">
             <Scale size={18} aria-hidden />
@@ -305,69 +324,88 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="no-print sticky top-0 z-40 flex h-14 items-center gap-3 border-b border-line bg-paper/90 px-4 backdrop-blur md:h-16 md:px-8">
-          <a href="#/home" className="flex items-center gap-2 md:hidden" aria-label="LawAidAI home">
-            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-ink text-white">
-              <Scale size={15} aria-hidden />
-            </span>
-          </a>
-          <button
-            onClick={() => setSearchOpen(true)}
-            className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-line bg-white px-3 py-2 text-left text-sm text-muted hover:border-ink/30 md:max-w-md"
-          >
-            <Search size={16} aria-hidden />
-            <span className="truncate">Search your case</span>
-            <kbd className="ml-auto hidden rounded border border-line px-1.5 text-[11px] md:inline">Ctrl K</kbd>
-          </button>
-          <div className="ml-auto">
-            <AddMenu />
+        <header className="no-print sticky top-0 z-40 border-b border-line bg-paper/90 pt-[env(safe-area-inset-top)] backdrop-blur">
+          <div className="flex h-14 items-center gap-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:gap-3 sm:px-6 lg:h-16 lg:px-8">
+            <a href="#/home" className="flex h-11 w-11 shrink-0 items-center justify-center lg:hidden" aria-label="LawAidAI home">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-ink text-white">
+                <Scale size={16} aria-hidden />
+              </span>
+            </a>
+            <button
+              onClick={() => setSearchOpen(true)}
+              className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-line bg-white px-3 py-2 text-left text-sm text-muted hover:border-ink/30 lg:max-w-md"
+            >
+              <Search size={16} className="shrink-0" aria-hidden />
+              <span className="truncate">Search your case</span>
+              <kbd className="ml-auto hidden rounded border border-line px-1.5 text-[11px] lg:inline">Ctrl K</kbd>
+            </button>
+            <div className="ml-auto shrink-0">
+              <AddMenu />
+            </div>
           </div>
         </header>
 
         {saveError && (
-          <div role="alert" className="no-print border-b border-danger/30 bg-danger-soft px-4 py-2 text-sm text-danger md:px-8">
+          <div role="alert" className="no-print border-b border-danger/30 bg-danger-soft px-4 py-2 text-sm text-danger sm:px-6 lg:px-8">
             {saveError}
           </div>
         )}
 
-        <main id="main" className="mx-auto w-full max-w-5xl flex-1 px-4 pb-28 pt-6 md:px-8 md:pb-12 md:pt-8">
+        <main
+          id="main"
+          className="mx-auto w-full max-w-5xl flex-1 pb-[calc(6rem+env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-6 sm:px-6 lg:px-8 lg:pb-12 lg:pt-8"
+        >
           {children}
         </main>
       </div>
 
-      {/* Mobile bottom navigation */}
-      <nav aria-label="Main" className="no-print fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
-        {mobileTabs.map((i) => (
+      {/* Phone & tablet bottom navigation */}
+      <nav
+        aria-label="Main"
+        className="no-print fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] backdrop-blur sm:grid-cols-7 lg:hidden"
+      >
+        {tabs.map(({ item: i, tabletOnly }) => (
           <a
             key={i.route}
             href={`#/${i.route}`}
             aria-current={route === i.route ? 'page' : undefined}
-            className={`flex flex-col items-center gap-0.5 py-2 text-[11px] ${route === i.route ? 'text-ink font-semibold' : 'text-muted'}`}
+            className={`${tabletOnly ? 'hidden sm:flex' : 'flex'} min-h-14 flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] sm:text-xs ${
+              route === i.route ? 'font-semibold text-ink' : 'text-muted'
+            }`}
           >
-            <i.icon size={20} aria-hidden />
-            <span className="max-w-full truncate px-1">{i.route === 'lawyer' ? 'Lawyer' : i.route === 'dates' ? 'Dates' : i.label}</span>
+            <i.icon size={22} aria-hidden />
+            <span className="max-w-full truncate px-1">{SHORT[i.route] ?? i.label}</span>
           </a>
         ))}
         <button
           onClick={() => setMoreOpen(true)}
-          className={`flex flex-col items-center gap-0.5 py-2 text-[11px] ${!mobileTabs.some((t) => t.route === route) ? 'text-ink font-semibold' : 'text-muted'}`}
+          aria-haspopup="dialog"
+          className={`flex min-h-14 flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] sm:text-xs ${
+            !onPhoneTab ? 'max-sm:font-semibold max-sm:text-ink' : 'max-sm:text-muted'
+          } ${!onTabletTab ? 'sm:font-semibold sm:text-ink' : 'sm:text-muted'}`}
         >
-          <Menu size={20} aria-hidden />
+          <Menu size={22} aria-hidden />
           More
         </button>
       </nav>
 
       {moreOpen && (
-        <div className="fixed inset-0 z-50 bg-ink/40 md:hidden" onClick={() => setMoreOpen(false)}>
-          <div className="absolute inset-x-0 bottom-0 rounded-t-2xl bg-ink px-3 pb-8 pt-4" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 bg-ink/40 lg:hidden" onClick={() => setMoreOpen(false)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu"
+            className="absolute inset-x-0 bottom-0 mx-auto max-h-[88dvh] max-w-2xl overflow-y-auto overscroll-contain rounded-t-2xl bg-ink px-3 pb-[max(2rem,env(safe-area-inset-bottom))] pt-4"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="mb-3 flex items-center justify-between px-2">
               <span className="font-serif text-lg font-semibold text-white">Menu</span>
-              <button aria-label="Close menu" className="rounded-lg p-2 text-white/80" onClick={() => setMoreOpen(false)}>
+              <button aria-label="Close menu" className="flex h-11 w-11 items-center justify-center rounded-lg text-white/80" onClick={() => setMoreOpen(false)}>
                 <X size={20} />
               </button>
             </div>
             <CaseSwitcher />
-            <div className="mt-4 grid grid-cols-1 gap-0.5">
+            <div className="mt-4 grid grid-cols-1 gap-0.5 sm:grid-cols-2 sm:gap-1 landscape:max-lg:grid-cols-2">
               {all.map((i) => (
                 <NavLink key={i.route} item={i} onClick={() => setMoreOpen(false)} />
               ))}

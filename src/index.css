@@ -41,6 +41,40 @@ input[type="time"] {
   min-height: 2.5rem;
 }
 
+/* Touch screens (phones, tablets): every control gets a 44px tap area. */
+@media (pointer: coarse) {
+  button:not(.inline-link),
+  [role="tab"],
+  [role="menuitem"],
+  select,
+  textarea,
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+  a.inline-flex,
+  a.flex,
+  .tap {
+    min-height: 44px;
+  }
+  button:not(.inline-link),
+  a.inline-flex,
+  .tap {
+    min-width: 44px;
+  }
+  .tap {
+    display: inline-flex;
+    align-items: center;
+  }
+  input[type="checkbox"] {
+    width: 1.375rem;
+    height: 1.375rem;
+  }
+}
+
+/* Never let the page scroll sideways. */
+html,
+body {
+  overflow-x: clip;
+}
+
 .print-only {
   display: none;
 }

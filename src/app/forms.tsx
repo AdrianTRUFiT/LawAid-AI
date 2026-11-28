@@ -166,7 +166,7 @@ function DateForm({ item, preset, onClose }: { item?: CaseDate; preset?: Partial
           </Select>
         )}
       </Field>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
         <Field label="Date" required error={errors.date}>
           {(id) => <TextInput id={id} type="date" value={v.date} onChange={set('date')} />}
         </Field>
@@ -226,7 +226,7 @@ function TaskForm({ item, preset, onClose }: { item?: Task; preset?: Partial<Tas
       >
         {(id) => <TextInput id={id} value={v.title} onChange={set('title')} />}
       </Field>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
         <Field label="Who is doing it?">
           {(id) => (
             <Select id={id} value={v.owner} onChange={set('owner')}>
@@ -292,7 +292,7 @@ function CommForm({ item, preset, onClose }: { item?: Communication; preset?: Pa
         if (lines.length) toast({ tone: 'success', message: `Tracking ${lines.length} follow-up${lines.length > 1 ? 's' : ''} from your lawyer` });
       }}
     >
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
         <Field label="Date" required error={errors.date}>
           {(id) => <TextInput id={id} type="date" value={v.date} onChange={set('date')} />}
         </Field>
@@ -486,7 +486,7 @@ function DocumentForm({ item, preset, onClose }: { item?: CaseDocument; preset?:
       <Field label="Name" required error={errors.title}>
         {(id) => <TextInput id={id} value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} />}
       </Field>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
         <Field label="Kind of document">
           {(id) => (
             <Select id={id} value={v.category} onChange={(e) => setV({ ...v, category: e.target.value as any })}>
@@ -552,7 +552,7 @@ function CostForm({ item, preset, onClose }: { item?: Cost; preset?: Partial<Cos
       <Field label="Description" required error={errors.description} hint='For example "March invoice" or "Court filing fee"'>
         {(id) => <TextInput id={id} value={v.description} onChange={set('description')} />}
       </Field>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
         <Field label="Amount ($)" required error={errors.amount}>
           {(id) => <TextInput id={id} inputMode="decimal" value={v.amount} onChange={set('amount')} placeholder="0.00" />}
         </Field>
@@ -610,7 +610,7 @@ function JournalForm({ item, preset, onClose }: { item?: JournalEntry; preset?: 
         save({ ...v, title: v.title.trim() });
       }}
     >
-      <div className="grid grid-cols-[1fr_auto] gap-3">
+      <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-[1fr_auto]">
         <Field label="Headline" required error={errors.title} hint='For example "Missed pickup at school"'>
           {(id) => <TextInput id={id} value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} />}
         </Field>
@@ -670,7 +670,7 @@ function ContactForm({ item, preset, onClose }: { item?: Contact; preset?: Parti
         )}
       </Field>
       <Field label="Firm or organization">{(id) => <TextInput id={id} value={v.organization} onChange={set('organization')} />}</Field>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
         <Field label="Phone">{(id) => <TextInput id={id} type="tel" value={v.phone} onChange={set('phone')} />}</Field>
         <Field label="Email" error={errors.email}>
           {(id) => <TextInput id={id} type="email" value={v.email} onChange={set('email')} />}

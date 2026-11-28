@@ -89,7 +89,7 @@ export default function Documents() {
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 placeholder="Filter by name or note"
-                className="w-full rounded-lg border border-line bg-white py-2 pl-9 pr-3 text-[15px] focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
+                className="w-full rounded-lg border border-line bg-white py-2 pl-9 pr-3 text-base focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
               />
             </label>
             <Select aria-label="Kind of document" value={cat} onChange={(e) => setCat(e.target.value)} className="sm:w-56">

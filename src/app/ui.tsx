@@ -156,7 +156,7 @@ export function Segmented<T extends string>({
 // ---------------- Forms ----------------
 
 const inputBase =
-  'w-full rounded-lg border border-line bg-white px-3 py-2 text-[15px] text-ink placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20';
+  'w-full rounded-lg border border-line bg-white px-3 py-2 text-base text-ink placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20';
 
 export function Field({
   label,
@@ -201,15 +201,24 @@ export function Select({ className, children, ...p }: React.SelectHTMLAttributes
 }
 
 export function Checkbox({ label, checked, onChange, hint }: { label: string; checked: boolean; onChange: (v: boolean) => void; hint?: string }) {
-  const id = useId();
+  // The whole row is the label, so the tap area is the full width of the row.
   return (
-    <div className="flex items-start gap-3">
-      <input id={id} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-1 h-4 w-4 accent-[var(--color-accent)]" />
-      <label htmlFor={id} className="text-sm">
+    <label className="flex cursor-pointer items-start gap-3 rounded-lg py-0.5 pointer-coarse:min-h-11 pointer-coarse:items-center pointer-coarse:py-1">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)] pointer-coarse:mt-0" />
+      <span className="text-sm">
         <span className="font-medium">{label}</span>
         {hint && <span className="block text-muted">{hint}</span>}
-      </label>
-    </div>
+      </span>
+    </label>
+  );
+}
+
+/** A standalone checkbox (e.g. "mark done" in a list) with a generous tap area. */
+export function TapCheckbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="-m-2 flex shrink-0 cursor-pointer items-center justify-center p-2 pointer-coarse:-m-3 pointer-coarse:p-3">
+      <input type="checkbox" aria-label={label} checked={checked} onChange={(e) => onChange(e.target.checked)} className="h-5 w-5 accent-[var(--color-accent)]" />
+    </label>
   );
 }
 
@@ -237,8 +246,11 @@ export function Modal({
     const token = Symbol('modal');
     modalStack.push(token);
     const prev = document.activeElement as HTMLElement | null;
-    const el = ref.current?.querySelector<HTMLElement>('input:not([type=checkbox]),textarea,select');
-    (el ?? ref.current)?.focus();
+    // On touch screens, focusing a field would pop up the keyboard over the form,
+    // so focus the dialog itself and let the person tap the field they want.
+    const touch = window.matchMedia?.('(pointer: coarse)').matches;
+    const el = touch ? null : ref.current?.querySelector<HTMLElement>('input:not([type=checkbox]),textarea,select');
+    (el ?? ref.current)?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       if (modalStack[modalStack.length - 1] !== token) return;
       if (e.key === 'Escape') {
@@ -280,18 +292,18 @@ export function Modal({
         aria-labelledby={titleId}
         tabIndex={-1}
         className={cx(
-          'flex max-h-[92vh] w-full flex-col rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl focus:outline-none',
+          'flex max-h-[92vh] max-h-[92dvh] w-full flex-col rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl focus:outline-none',
           wide ? 'sm:max-w-2xl' : 'sm:max-w-lg',
         )}
       >
-        <div className="flex items-center justify-between border-b border-line px-5 py-4">
+        <div className="flex items-center justify-between border-b border-line px-5 py-4 [@media(max-height:500px)]:py-1.5">
           <h2 id={titleId} className="font-serif text-xl font-semibold">
             {title}
           </h2>
           <IconButton label="Close" icon={X} onClick={onClose} />
         </div>
-        <div className="overflow-y-auto px-5 py-5">{children}</div>
-        {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-4">{footer}</div>}
+        <div className="overflow-y-auto overscroll-contain px-5 py-5 [@media(max-height:500px)]:py-3">{children}</div>
+        {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-line px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] [@media(max-height:500px)]:pt-2 [@media(max-height:500px)]:pb-[max(0.5rem,env(safe-area-inset-bottom))]">{footer}</div>}
       </div>
     </div>
   );

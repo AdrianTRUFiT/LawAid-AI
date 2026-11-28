@@ -3,7 +3,7 @@ import { ListChecks, Plus } from 'lucide-react';
 import { useStore } from '../store';
 import { forCase } from '../logic';
 import { useEditor } from '../forms';
-import { Badge, Button, Card, EmptyState, PageHeader, Segmented } from '../ui';
+import { Badge, Button, Card, EmptyState, PageHeader, Segmented, TapCheckbox } from '../ui';
 import { OWNER_LABELS } from '../labels';
 import { formatDate, relativeDay, todayISO } from '../utils';
 import { useFocusFromRoute } from '../hooks';
@@ -22,12 +22,10 @@ export default function Todos() {
 
   const Row = ({ t }: { t: Task }) => (
     <div id={`item-${t.id}`} className="flex items-center gap-3 rounded-2xl p-4 transition-shadow">
-      <input
-        type="checkbox"
-        aria-label={t.done ? `Mark "${t.title}" not done` : `Mark "${t.title}" done`}
-        className="h-5 w-5 shrink-0 accent-[var(--color-accent)]"
+      <TapCheckbox
+        label={t.done ? `Mark "${t.title}" not done` : `Mark "${t.title}" done`}
         checked={t.done}
-        onChange={(e) => update('tasks', t.id, { done: e.target.checked, completedAt: e.target.checked ? new Date().toISOString() : undefined })}
+        onChange={(done) => update('tasks', t.id, { done, completedAt: done ? new Date().toISOString() : undefined })}
       />
       <button className="min-w-0 flex-1 text-left" onClick={() => edit({ kind: 'task', item: t })}>
         <p className={`font-medium ${t.done ? 'text-muted line-through' : ''}`}>{t.title}</p>

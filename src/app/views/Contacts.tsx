@@ -45,7 +45,7 @@ export default function Contacts() {
           {groups.map((g) => (
             <section key={g.role}>
               <h2 className="mb-2 text-sm font-semibold text-muted">{CONTACT_ROLE_LABELS[g.role]}</h2>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>*]:min-w-0">
                 {g.people.map((p) => (
                   <Card key={p.id} id={`item-${p.id}`} className="p-4 transition-shadow">
                     <button className="flex w-full items-center gap-3 text-left" onClick={() => edit({ kind: 'contact', item: p })}>
@@ -63,7 +63,7 @@ export default function Contacts() {
                           </a>
                         )}
                         {p.email && (
-                          <a href={`mailto:${p.email}`} className="inline-flex min-w-0 items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-sm hover:bg-paper">
+                          <a href={`mailto:${p.email}`} className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-sm hover:bg-paper">
                             <Mail size={14} aria-hidden /> <span className="truncate">{p.email}</span>
                           </a>
                         )}

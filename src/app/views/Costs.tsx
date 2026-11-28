@@ -57,23 +57,25 @@ export default function Costs() {
         />
       ) : (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {[
               { l: 'Total billed', v: formatMoney(t.charged) },
               { l: 'Total paid', v: formatMoney(t.paid) },
               { l: t.balance >= 0 ? 'Still owed' : 'In credit', v: formatMoney(Math.abs(t.balance)), strong: true },
-              { l: 'Budget', v: activeCase.budget ? `${formatMoney(activeCase.budget - t.charged)} left` : 'Not set' },
+              activeCase.budget && t.charged > activeCase.budget
+                ? { l: 'Over budget by', v: formatMoney(t.charged - activeCase.budget), danger: true }
+                : { l: 'Budget left', v: activeCase.budget ? formatMoney(activeCase.budget - t.charged) : 'Not set' },
             ].map((x) => (
               <Card key={x.l} className="p-4">
                 <p className="text-xs text-muted">{x.l}</p>
-                <p className={`mt-1 font-serif text-2xl font-semibold ${x.strong && t.balance > 0 ? 'text-warn' : ''}`}>{x.v}</p>
+                <p className={`mt-1 font-serif text-xl font-semibold sm:text-2xl ${(x as any).danger ? 'text-danger' : x.strong && t.balance > 0 ? 'text-warn' : ''}`}>{x.v}</p>
               </Card>
             ))}
           </div>
           {!activeCase.budget && (
             <p className="text-sm text-muted">
               Tip:{' '}
-              <button className="font-medium text-accent underline" onClick={() => edit({ kind: 'case', item: activeCase })}>
+              <button className="inline-link font-medium text-accent underline" onClick={() => edit({ kind: 'case', item: activeCase })}>
                 set a budget
               </button>{' '}
               to see how much you've used.
@@ -86,7 +88,7 @@ export default function Costs() {
                 {[...byCat.entries()]
                   .sort((a, b) => b[1] - a[1])
                   .map(([cat, amt]) => (
-                    <div key={cat} className="grid grid-cols-[9rem_1fr_6rem] items-center gap-3 text-sm">
+                    <div key={cat} className="grid grid-cols-[6rem_1fr_5.5rem] items-center gap-2 sm:grid-cols-[9rem_1fr_6rem] sm:gap-3 text-sm">
                       <span className="truncate text-muted">{cat}</span>
                       <div className="h-2 overflow-hidden rounded-full bg-line">
                         <div className="h-full rounded-full bg-accent" style={{ width: `${(amt / t.charged) * 100}%` }} />
@@ -109,8 +111,8 @@ export default function Costs() {
                     {formatDate(c.date)} · {c.category}
                   </p>
                 </div>
-                <Badge tone={c.kind === 'payment' ? 'accent' : 'neutral'}>{c.kind === 'payment' ? 'Payment' : 'Bill'}</Badge>
-                <span className={`w-24 text-right font-semibold ${c.kind === 'payment' ? 'text-accent' : ''}`}>
+                <span className="hidden sm:inline"><Badge tone={c.kind === 'payment' ? 'accent' : 'neutral'}>{c.kind === 'payment' ? 'Payment' : 'Bill'}</Badge></span>
+                <span className={`shrink-0 text-right font-semibold sm:w-24 ${c.kind === 'payment' ? 'text-accent' : ''}`}>
                   {c.kind === 'payment' ? '−' : ''}
                   {formatMoney(c.amount)}
                 </span>

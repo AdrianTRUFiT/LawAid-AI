@@ -120,7 +120,7 @@ export default function Guide() {
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Look up a word, e.g. “motion”"
-              className="w-full rounded-lg border border-line bg-white py-2 pl-9 pr-3 text-[15px] focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
+              className="w-full rounded-lg border border-line bg-white py-2 pl-9 pr-3 text-base focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
             />
           </label>
           <Card className="divide-y divide-line">
@@ -139,7 +139,7 @@ export default function Guide() {
       )}
 
       {tab === 'lawyer' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 [&>*]:min-w-0">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 [&>*]:min-w-0">
           <section>
             <SectionTitle>Tips for a good working relationship</SectionTitle>
             <Card className="divide-y divide-line">

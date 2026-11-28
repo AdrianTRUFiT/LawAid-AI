@@ -20,7 +20,15 @@ relationship with your lawyer. It does **not** replace a lawyer and gives no leg
 | **Settings & backup** | Multiple cases, a printable case summary, a .zip backup (data plus files), restore, and erase all. |
 
 Global search (Ctrl/⌘ K) and a quick **Add** menu are on every page. Deletes ask for confirmation and offer Undo.
-Layout is responsive, with a bottom tab bar on phones.
+
+## Phones and tablets
+
+- **Phones:** bottom tab bar (Home, Dates, Lawyer, Docs, More) and dialogs that slide up as bottom sheets.
+- **Tablets (640–1023px, e.g. iPad portrait):** full-width content with a larger tab bar that adds To-dos and Costs. Pages switch to two columns from 768px.
+- **1024px+ (iPad landscape, desktop):** sidebar navigation.
+- **Touch screens:** every control has a tap area of at least 44px. Form text is 16px so iOS doesn't zoom in when a field is tapped. Dialogs don't pop the keyboard open unprompted.
+- **Device fit:** respects notches and the home indicator, and supports landscape phones (dialogs compact on short screens).
+- **Home screen:** can be installed like an app (manifest and app icons).
 
 ## Privacy and data
 
@@ -35,7 +43,9 @@ npm run dev          # http://localhost:3007
 npm run build        # type-check + production build to dist/
 npm test             # unit tests (vitest)
 npx vite preview --port 3007 &   # then:
-npm run test:e2e     # full browser walk-through of every flow, desktop + mobile (Playwright)
+npm run test:e2e     # every user flow on desktop, iPhone 13, iPhone SE and iPad Mini (Playwright)
+npm run test:responsive  # every page + dialog on 7 phone/tablet sizes: no sideways scroll, 44px
+                         # tap targets, 16px inputs, dialogs fit the screen
 ```
 
 Routing is hash-based (`#/dates`), so `dist/` can be deployed to any static host (Vercel, Netlify, S3) without rewrite rules.

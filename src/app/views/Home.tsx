@@ -17,7 +17,7 @@ import { useStore } from '../store';
 import { homeSummary } from '../logic';
 import { useEditor } from '../forms';
 import { navigate } from '../router';
-import { Badge, Button, Card, IconButton, SectionTitle } from '../ui';
+import { Badge, Button, Card, IconButton, SectionTitle, TapCheckbox } from '../ui';
 import { DATE_KIND_LABELS, OWNER_LABELS, STAGES, stageLabel } from '../labels';
 import { addDaysISO, formatDate, formatMoney, formatTime, relativeDay, todayISO } from '../utils';
 
@@ -66,8 +66,8 @@ export default function Home() {
 
       {/* Stage tracker */}
       <Card className="p-5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <div>
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted">Where your case is</p>
             <p className="mt-1 font-serif text-xl font-semibold">{stageLabel(activeCase.stage)}</p>
           </div>
@@ -143,14 +143,14 @@ export default function Home() {
         </Card>
       )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 [&>*]:min-w-0">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 [&>*]:min-w-0">
         {/* Next up */}
         <section>
-          <SectionTitle right={<a href="#/dates" className="text-sm font-medium text-accent hover:underline">All dates</a>}>Coming up</SectionTitle>
+          <SectionTitle right={<a href="#/dates" className="tap text-sm font-medium text-accent hover:underline">All dates</a>}>Coming up</SectionTitle>
           {s.upcoming.length === 0 ? (
             <Card className="p-5 text-sm text-muted">
               No upcoming dates.{' '}
-              <button className="font-medium text-accent underline" onClick={() => edit({ kind: 'date' })}>
+              <button className="inline-link font-medium text-accent underline" onClick={() => edit({ kind: 'date' })}>
                 Add a hearing or deadline
               </button>
             </Card>
@@ -187,11 +187,11 @@ export default function Home() {
 
         {/* My to-dos */}
         <section>
-          <SectionTitle right={<a href="#/todos" className="text-sm font-medium text-accent hover:underline">All to-dos</a>}>My to-dos</SectionTitle>
+          <SectionTitle right={<a href="#/todos" className="tap text-sm font-medium text-accent hover:underline">All to-dos</a>}>My to-dos</SectionTitle>
           {s.mine.length === 0 ? (
             <Card className="p-5 text-sm text-muted">
               Nothing on your list.{' '}
-              <button className="font-medium text-accent underline" onClick={() => edit({ kind: 'task' })}>
+              <button className="inline-link font-medium text-accent underline" onClick={() => edit({ kind: 'task' })}>
                 Add a to-do
               </button>
             </Card>
@@ -199,10 +199,8 @@ export default function Home() {
             <Card className="divide-y divide-line">
               {s.mine.slice(0, 5).map((t) => (
                 <div key={t.id} className="flex items-center gap-3 p-4">
-                  <input
-                    type="checkbox"
-                    aria-label={`Mark "${t.title}" done`}
-                    className="h-5 w-5 shrink-0 accent-[var(--color-accent)]"
+                  <TapCheckbox
+                    label={`Mark "${t.title}" done`}
                     checked={false}
                     onChange={() => update('tasks', t.id, { done: true, completedAt: new Date().toISOString() })}
                   />
@@ -219,7 +217,7 @@ export default function Home() {
 
         {/* Lawyer relationship */}
         <section>
-          <SectionTitle right={<a href="#/lawyer" className="text-sm font-medium text-accent hover:underline">Open</a>}>
+          <SectionTitle right={<a href="#/lawyer" className="tap text-sm font-medium text-accent hover:underline">Open</a>}>
             {hasLawyer ? 'You & your lawyer' : 'Questions & advice'}
           </SectionTitle>
           <Card className="p-5">
@@ -255,12 +253,12 @@ export default function Home() {
 
         {/* Costs */}
         <section>
-          <SectionTitle right={<a href="#/costs" className="text-sm font-medium text-accent hover:underline">Details</a>}>Costs</SectionTitle>
+          <SectionTitle right={<a href="#/costs" className="tap text-sm font-medium text-accent hover:underline">Details</a>}>Costs</SectionTitle>
           <Card className="p-5">
             {s.costs.charged === 0 && s.costs.paid === 0 ? (
               <p className="text-sm text-muted">
                 No costs recorded.{' '}
-                <button className="font-medium text-accent underline" onClick={() => edit({ kind: 'cost' })}>
+                <button className="inline-link font-medium text-accent underline" onClick={() => edit({ kind: 'cost' })}>
                   Add a bill or payment
                 </button>
               </p>

@@ -37,7 +37,7 @@ async function run(label, contextOpts) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   page.on('console', (m) => m.type() === 'error' && !/fonts\.(googleapis|gstatic)/.test(m.text()) && errors.push(`console: ${m.text()}`));
-  const mobile = (contextOpts.viewport?.width ?? 1280) < 768;
+  const mobile = (contextOpts.viewport?.width ?? 1280) < 1024; // bottom tabs instead of sidebar
   const dialog = page.getByRole('dialog');
   const save = () => dialog.getByRole('button', { name: /^(Save|Create case)$/ }).click();
   const toast = (re) => page.getByRole('status').filter({ hasText: re }).first().waitFor();
@@ -266,7 +266,7 @@ async function run(label, contextOpts) {
   // ---------- Mobile nav ----------
   if (mobile) {
     await page.getByRole('button', { name: 'More' }).click();
-    await page.getByRole('link', { name: 'Costs' }).click();
+    await page.getByRole('dialog', { name: 'Menu' }).getByRole('link', { name: 'Costs' }).click();
     await page.getByRole('heading', { name: 'Costs' }).waitFor();
     log('Mobile "More" menu navigation');
   }
@@ -342,7 +342,13 @@ async function run(label, contextOpts) {
 (async () => {
   try {
     await run('desktop', { viewport: { width: 1280, height: 900 } });
-    await run('mobile', { ...devices['iPhone 13'], defaultBrowserType: undefined });
+    const dev = (n) => {
+      const { defaultBrowserType, ...o } = devices[n];
+      return o;
+    };
+    await run('mobile', dev('iPhone 13'));
+    await run('small-phone', dev('iPhone SE'));
+    await run('tablet', dev('iPad Mini'));
   } catch (e) {
     console.error(`\n✗ ${e.message}`);
     process.exit(1);
