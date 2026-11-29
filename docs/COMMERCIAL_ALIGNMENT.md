@@ -22,7 +22,7 @@ one-time · combined **$246** · **no purchase credits or discounted upgrades** 
 
 | Requirement | Result | Evidence |
 | --- | --- | --- |
-| Genuine $49 TEST purchase | **FAIL (blocked)** | The real Sandbox checkout loads at $49.00 with the email locked. Pay returns `403 more_permissions_required` (Payment Methods Write) on `payment_pages/…/confirm`, because this sandbox's proxy attaches the server key `rk_test_…ISeD` to the browser's requests. Rechecked after the founder's key edit: still missing. |
+| Genuine $49 TEST purchase | **FAIL (blocked)** | The real Sandbox checkout loads at $49.00 with the email locked. Pay returns `403 more_permissions_required` (Payment Methods Write) on `payment_pages/…/confirm`, because this sandbox's proxy attaches the server key `rk_test_…ISeD` to the browser's requests. After the founder's second key edit the permission is present, but Stripe then refuses with 402 (raw card data isn't accepted on requests authenticated with a secret key). This is a limitation of the cloud sandbox, not a product defect. **A genuine purchase needs an ordinary browser on a deployed review URL.** |
 | Successful payment handling | **NOT RUN** (same block) | Server verification of paid sessions is covered by unit tests; no live-in-browser completion yet. |
 | Declined payment handling | **NOT RUN** (same block) | Stripe shows the same 403 before it can decline the card. |
 | Verified customer entitlement | **PASS (server)** / NOT RUN (real payment) | Signed per-product passes; forged pass re-locks the app (e2e); verify grants only paid sessions at $49 (unit). |
