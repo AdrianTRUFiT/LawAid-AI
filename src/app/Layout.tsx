@@ -19,6 +19,8 @@ import {
   X,
   CircleHelp,
   PhoneCall,
+  HeartPulse,
+  ShieldCheck,
 } from 'lucide-react';
 import { useStore } from './store';
 import { navigate, Route, useLocation } from './router';
@@ -36,7 +38,13 @@ export function useNav(): { group: string; items: NavItem[] }[] {
   const { activeCase } = useStore();
   const lawyerLabel = activeCase?.representation === 'lawyer' ? 'My lawyer' : 'Questions & advice';
   return [
-    { group: '', items: [{ route: 'home', label: 'Home', icon: Home }] },
+    {
+      group: '',
+      items: [
+        { route: 'home', label: 'Home', icon: Home },
+        { route: 'steady', label: 'Stay steady', icon: HeartPulse },
+      ],
+    },
     {
       group: 'Stay on track',
       items: [
@@ -57,8 +65,9 @@ export function useNav(): { group: string; items: NavItem[] }[] {
     {
       group: 'Help',
       items: [
-        { route: 'guide', label: 'Legal terms & guide', icon: BookOpen },
+        { route: 'guide', label: 'Learn', icon: BookOpen },
         { route: 'settings', label: 'Settings & backup', icon: Settings },
+        { route: 'privacy', label: 'Privacy & terms', icon: ShieldCheck },
       ],
     },
   ];
@@ -280,14 +289,15 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
   // Bottom tabs for phones and tablets (the sidebar takes over at 1024px+).
   // Tablets (640px+) have room for two more tabs.
-  const SHORT: Partial<Record<Route, string>> = { documents: 'Docs', dates: 'Dates', todos: 'To-dos', lawyer: activeCase?.representation === 'lawyer' ? 'Lawyer' : 'Advice' };
+  const SHORT: Partial<Record<Route, string>> = { steady: 'Steady', documents: 'Docs', dates: 'Dates', todos: 'To-dos', lawyer: activeCase?.representation === 'lawyer' ? 'Lawyer' : 'Advice' };
+  const byRoute = (r: Route) => all.find((i) => i.route === r)!;
   const tabs: { item: NavItem; tabletOnly?: boolean }[] = [
-    { item: all[0] },
-    { item: all[1] },
-    { item: all[2], tabletOnly: true },
-    { item: all[3] },
-    { item: all[5] },
-    { item: all[6], tabletOnly: true },
+    { item: byRoute('home') },
+    { item: byRoute('steady') },
+    { item: byRoute('dates') },
+    { item: byRoute('todos'), tabletOnly: true },
+    { item: byRoute('lawyer') },
+    { item: byRoute('documents'), tabletOnly: true },
   ];
   const onPhoneTab = tabs.some((t) => !t.tabletOnly && t.item.route === route);
   const onTabletTab = tabs.some((t) => t.item.route === route);

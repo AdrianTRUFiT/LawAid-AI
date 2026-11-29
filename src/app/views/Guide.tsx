@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { Check, Plus, Search } from 'lucide-react';
+import { Check, ChevronDown, Plus, Search } from 'lucide-react';
 import { useStore, useToast } from '../store';
 import { forCase } from '../logic';
 import { Button, Card, PageHeader, SectionTitle, Segmented } from '../ui';
 import { STAGES } from '../labels';
+import { DIVORCE_TOPICS } from '../wellness/divorceGuide';
+import { PRINCIPLES } from '../wellness/principles';
 
 export const GLOSSARY: { term: string; meaning: string }[] = [
   { term: 'Affidavit', meaning: 'A written statement you swear is true, usually signed in front of a notary or court official. It can be used as evidence.' },
@@ -62,7 +64,7 @@ const TIPS = [
 export default function Guide() {
   const { data, activeCase, add } = useStore();
   const toast = useToast();
-  const [tab, setTab] = useState<'stages' | 'terms' | 'lawyer'>('stages');
+  const [tab, setTab] = useState<'divorce' | 'stages' | 'terms' | 'lawyer'>('divorce');
   const [q, setQ] = useState('');
   const existing = new Set(forCase(data, 'questions', activeCase?.id ?? null).map((x) => x.text));
   const ql = q.trim().toLowerCase();
@@ -71,19 +73,80 @@ export default function Guide() {
 
   return (
     <div>
-      <PageHeader title="Legal terms & guide" subtitle="Plain-language explanations to help you follow what's happening. This is general information, not legal advice for your situation." />
+      <PageHeader title="Learn" subtitle="Plain-language guides for divorce, separation and legal challenges. General information — not legal advice for your situation." />
       <div className="mb-6">
-        <Segmented<'stages' | 'terms' | 'lawyer'>
+        <Segmented<'divorce' | 'stages' | 'terms' | 'lawyer'>
           label="Guide sections"
           value={tab}
           onChange={setTab}
           options={[
+            { value: 'divorce', label: 'Divorce & separation' },
             { value: 'stages', label: 'How a case works' },
             { value: 'terms', label: 'Legal terms' },
             { value: 'lawyer', label: 'Working with a lawyer' },
           ]}
         />
       </div>
+
+      {tab === 'divorce' && (
+        <div className="space-y-3">
+          <p className="text-sm text-muted">Practical guidance for divorce, separation and other family transitions. General information — your lawyer can tell you how it applies where you live.</p>
+          {DIVORCE_TOPICS.map((t) => {
+            const pr = t.principle ? PRINCIPLES.find((p) => p.id === t.principle) : undefined;
+            return (
+              <details key={t.id} className="group rounded-2xl border border-line bg-white">
+                <summary className="cursor-pointer list-none p-5 marker:hidden">
+                  <span className="flex items-start justify-between gap-3">
+                    <span>
+                      <span className="block font-semibold">{t.title}</span>
+                      <span className="mt-0.5 block text-sm text-muted">{t.summary}</span>
+                    </span>
+                    <ChevronDown size={18} className="mt-1 shrink-0 text-muted transition-transform group-open:rotate-180" aria-hidden />
+                  </span>
+                </summary>
+                <div className="border-t border-line px-5 pb-5 pt-4">
+                  <ul className="list-disc space-y-1.5 pl-5 text-sm">
+                    {t.points.map((x) => (
+                      <li key={x}>{x}</li>
+                    ))}
+                  </ul>
+                  <p className="mt-4 text-sm font-semibold">Questions to ask your lawyer</p>
+                  <ul className="mt-2 divide-y divide-line rounded-xl border border-line">
+                    {t.ask.map((text) => {
+                      const added = existing.has(text);
+                      return (
+                        <li key={text} className="flex items-center gap-3 px-3 py-2">
+                          <span className="flex-1 text-sm">{text}</span>
+                          <Button
+                            size="sm"
+                            icon={added ? Check : Plus}
+                            disabled={added || !activeCase}
+                            aria-label={added ? `Added: ${text}` : `Add question: ${text}`}
+                            onClick={() => {
+                              add('questions', { text, answered: false, answer: '' });
+                              toast({ tone: 'success', message: 'Added to your questions' });
+                            }}
+                          >
+                            {added ? 'Added' : 'Add'}
+                          </Button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {pr && (
+                    <p className="mt-4 text-sm">
+                      <span className="text-muted">Helpful principle: </span>
+                      <a className="font-medium text-accent underline" href={`#/steady?principle=${pr.id}`}>
+                        {pr.name}
+                      </a>
+                    </p>
+                  )}
+                </div>
+              </details>
+            );
+          })}
+        </div>
+      )}
 
       {tab === 'stages' && (
         <Card className="p-5">

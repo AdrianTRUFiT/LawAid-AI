@@ -15,10 +15,16 @@ import Journal from './app/views/Journal';
 import Contacts from './app/views/Contacts';
 import Guide from './app/views/Guide';
 import Settings from './app/views/Settings';
+import Steady from './app/views/Steady';
+import Privacy from './app/views/Privacy';
 import ErrorBoundary from './app/ErrorBoundary';
+import { AccessProvider, useAccess } from './app/access';
+import Paywall, { Confirming, PurchaseSuccess } from './app/views/Paywall';
 
 const VIEWS = {
   home: Home,
+  steady: Steady,
+  privacy: Privacy,
   dates: Dates,
   todos: Todos,
   lawyer: Lawyer,
@@ -29,6 +35,14 @@ const VIEWS = {
   guide: Guide,
   settings: Settings,
 } as const;
+
+function Gate() {
+  const { status, justPurchased } = useAccess();
+  if (status === 'confirming') return <Confirming />;
+  if (status === 'locked') return <Paywall />;
+  if (justPurchased) return <PurchaseSuccess />;
+  return <Shell />;
+}
 
 function Shell() {
   const { data, activeCase } = useStore();
@@ -51,7 +65,9 @@ export default function App() {
         <ToastProvider>
           <ConfirmProvider>
             <EditorProvider>
-              <Shell />
+              <AccessProvider>
+                <Gate />
+              </AccessProvider>
             </EditorProvider>
           </ConfirmProvider>
         </ToastProvider>

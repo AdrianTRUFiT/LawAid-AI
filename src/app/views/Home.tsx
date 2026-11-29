@@ -12,9 +12,12 @@ import {
   NotebookPen,
   PhoneCall,
   X,
+  Wind,
 } from 'lucide-react';
 import { useStore } from '../store';
-import { homeSummary } from '../logic';
+import { homeSummary, wellnessSummary } from '../logic';
+import { CheckInCard } from './Steady';
+import { principleForToday } from '../wellness/principles';
 import { useEditor } from '../forms';
 import { navigate } from '../router';
 import { Badge, Button, Card, IconButton, SectionTitle, TapCheckbox } from '../ui';
@@ -37,6 +40,8 @@ export default function Home() {
   const stageIdx = STAGES.findIndex((x) => x.id === activeCase.stage);
   const showSetup = !s.setupComplete && !data.dismissedTips.includes(`setup:${activeCase.id}`);
   const stepsDone = s.steps.filter((x) => x.done).length;
+  const ws = wellnessSummary(data.wellness, today);
+  const todayPrinciple = principleForToday(today, ws.todayCheckIn?.stress);
 
   const attention: { tone: 'warn' | 'danger'; text: string; action: () => void; label: string }[] = [];
   if (s.overdueMine.length)
@@ -62,6 +67,23 @@ export default function Home() {
         <p className="text-sm text-muted">{formatDate(today, { weekday: true })}</p>
         <h1 className="mt-1 font-serif text-3xl font-semibold tracking-tight">{greeting(data.profile.name)}</h1>
         <p className="mt-1 text-muted">Here's where things stand with {activeCase.name}.</p>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 [&>*]:min-w-0">
+        <CheckInCard compact />
+        <Card className="flex flex-col p-5">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Principle for today</p>
+          <p className="mt-1 font-serif text-xl font-semibold">{todayPrinciple.name}</p>
+          <p className="mt-1 flex-1 text-sm text-muted">{todayPrinciple.angle}</p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button size="sm" variant="primary" onClick={() => navigate('steady', { principle: todayPrinciple.id })}>
+              Try the 2-minute practice
+            </Button>
+            <Button size="sm" icon={Wind} onClick={() => navigate('steady', { tool: 'breathe' })}>
+              90-second reset
+            </Button>
+          </div>
+        </Card>
       </div>
 
       {/* Stage tracker */}

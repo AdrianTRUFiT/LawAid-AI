@@ -161,6 +161,55 @@ export interface Profile {
   disclaimerAcceptedAt?: string;
 }
 
+// ---------------- Wellness (personal, not per-case) ----------------
+
+export interface CheckIn {
+  id: string;
+  date: string; // YYYY-MM-DD
+  stress: number; // 1 (calm) – 5 (overwhelmed)
+  sleep: number; // 1 poorly – 3 well
+  control: string; // "one thing I can control today"
+  note: string;
+  createdAt: string;
+}
+
+export interface PracticeLog {
+  id: string;
+  principleId: string;
+  date: string;
+  createdAt: string;
+}
+
+export type ControlZone = 'control' | 'influence' | 'release';
+
+export interface ControlItem {
+  id: string;
+  text: string;
+  zone: ControlZone;
+  createdAt: string;
+}
+
+export interface ConversationPrep {
+  id: string;
+  title: string;
+  fact: string;
+  feeling: string;
+  goal: string;
+  nextAction: string;
+  avoid: string;
+  createdAt: string;
+}
+
+export interface Wellness {
+  checkIns: CheckIn[];
+  practices: PracticeLog[];
+  reflections: Record<string, string>;
+  controlItems: ControlItem[];
+  conversations: ConversationPrep[];
+}
+
+export const emptyWellness = (): Wellness => ({ checkIns: [], practices: [], reflections: {}, controlItems: [], conversations: [] });
+
 export interface AppData {
   version: number;
   profile: Profile;
@@ -175,6 +224,7 @@ export interface AppData {
   costs: Cost[];
   journal: JournalEntry[];
   dismissedTips: string[];
+  wellness: Wellness;
 }
 
 export type CollectionKey =
@@ -206,5 +256,6 @@ export function emptyData(): AppData {
     costs: [],
     journal: [],
     dismissedTips: [],
+    wellness: emptyWellness(),
   };
 }

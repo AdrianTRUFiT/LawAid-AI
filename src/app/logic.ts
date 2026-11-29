@@ -3,6 +3,7 @@
 
 import {
   AppData,
+  CheckIn,
   Case,
   CollectionKey,
   Contact,
@@ -35,6 +36,7 @@ export type Action =
   | { type: 'update'; key: CollectionKey; id: string; patch: Partial<EntityOf<CollectionKey>> }
   | { type: 'remove'; key: CollectionKey; id: string }
   | { type: 'dismissTip'; id: string }
+  | { type: 'setWellness'; patch: Partial<AppData['wellness']> }
   | { type: 'replaceAll'; data: AppData }
   | { type: 'reset' };
 
@@ -75,6 +77,8 @@ export function reducer(state: AppData, action: Action): AppData {
       return state.dismissedTips.includes(action.id)
         ? state
         : { ...state, dismissedTips: [...state.dismissedTips, action.id] };
+    case 'setWellness':
+      return { ...state, wellness: { ...state.wellness, ...action.patch } };
     case 'replaceAll':
       return normalizeData(action.data);
     case 'reset':
@@ -102,6 +106,17 @@ export function normalizeData(raw: unknown): AppData {
   for (const k of COLLECTIONS) {
     (out as any)[k] = arr(r[k]).filter((x: any) => caseIds.has(x.caseId));
   }
+  const w = (r.wellness && typeof r.wellness === 'object' ? r.wellness : {}) as Record<string, unknown>;
+  out.wellness = {
+    checkIns: arr(w.checkIns) as AppData['wellness']['checkIns'],
+    practices: arr(w.practices) as AppData['wellness']['practices'],
+    controlItems: arr(w.controlItems) as AppData['wellness']['controlItems'],
+    conversations: arr(w.conversations) as AppData['wellness']['conversations'],
+    reflections:
+      w.reflections && typeof w.reflections === 'object'
+        ? Object.fromEntries(Object.entries(w.reflections as Record<string, unknown>).filter(([, v]) => typeof v === 'string')) as Record<string, string>
+        : {},
+  };
   out.costs = out.costs.map((c) => ({ ...c, amount: Number(c.amount) || 0 }));
   if (!out.activeCaseId || !caseIds.has(out.activeCaseId)) out.activeCaseId = out.cases[0]?.id ?? null;
   return out;
@@ -349,4 +364,34 @@ export function buildCaseSummary(data: AppData, caseId: string, today: string = 
     L.push(`  Billed: ${formatMoney(t.charged)} · Paid: ${formatMoney(t.paid)} · Balance: ${formatMoney(t.balance)}`);
   }
   return L.join('\n');
+}
+
+// ---------------- Wellness selectors ----------------
+
+export function wellnessSummary(w: AppData['wellness'], today: string = todayISO()) {
+  const byDate = [...w.checkIns].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+  const todayCheckIn = byDate.find((c) => c.date === today);
+  // streak of consecutive days with a check-in, ending today or yesterday
+  const days = new Set(w.checkIns.map((c) => c.date));
+  let streak = 0;
+  let d = days.has(today) ? today : addDays(today, -1);
+  while (days.has(d)) {
+    streak++;
+    d = addDays(d, -1);
+  }
+  const last14: { date: string; checkIn?: CheckIn }[] = [];
+  for (let i = 13; i >= 0; i--) {
+    const date = addDays(today, -i);
+    last14.push({ date, checkIn: byDate.find((c) => c.date === date) });
+  }
+  const recent = byDate.filter((c) => c.date > addDays(today, -7));
+  const avgStress = recent.length ? recent.reduce((s, c) => s + c.stress, 0) / recent.length : null;
+  const practicedIds = new Set(w.practices.map((p) => p.principleId));
+  return { todayCheckIn, latest: byDate[0], streak, last14, avgStress, practicedCount: practicedIds.size, practicedIds };
+}
+
+function addDays(iso: string, n: number) {
+  const [y, m, dd] = iso.split('-').map(Number);
+  const dt = new Date(y, m - 1, dd + n);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
 }

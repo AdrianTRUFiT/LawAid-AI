@@ -1,0 +1,8 @@
+BACKUPS
+records
+intake
+runtime
+docs
+*.bak*
+*.txt
+src/tests

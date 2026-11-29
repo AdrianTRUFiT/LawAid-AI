@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 
 export type Route =
   | 'home'
+  | 'steady'
+  | 'privacy'
   | 'dates'
   | 'todos'
   | 'lawyer'
@@ -14,7 +16,7 @@ export type Route =
   | 'guide'
   | 'settings';
 
-export const ROUTES: Route[] = ['home', 'dates', 'todos', 'lawyer', 'documents', 'costs', 'journal', 'contacts', 'guide', 'settings'];
+export const ROUTES: Route[] = ['home', 'steady', 'privacy', 'dates', 'todos', 'lawyer', 'documents', 'costs', 'journal', 'contacts', 'guide', 'settings'];
 
 export interface Location {
   route: Route;

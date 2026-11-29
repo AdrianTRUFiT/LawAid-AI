@@ -9,6 +9,7 @@ import { copyText, downloadBlob, formatDate, safeFileName } from '../utils';
 import { exportBackup, readBackup } from '../backup';
 import { fileStore } from '../fileStore';
 import { navigate } from '../router';
+import { useAccess } from '../access';
 
 export default function Settings() {
   const { data, activeCase, dispatch } = useStore();
@@ -152,6 +153,8 @@ export default function Settings() {
         <p className="mt-2 text-sm text-muted">A case summary is a handy one-page overview to give a new lawyer, or to bring to court.</p>
       </section>
 
+      <PurchasePanel />
+
       <section>
         <SectionTitle>Backup</SectionTitle>
         <Card className="space-y-4 p-5">
@@ -202,8 +205,11 @@ export default function Settings() {
       <section>
         <SectionTitle>Important</SectionTitle>
         <Card className="p-5 text-sm text-muted">
-          LawAidAI is an organizing tool. It is not a law firm, does not provide legal advice, and using it does not create a lawyer–client relationship. Legal rules and
-          deadlines differ by location; always confirm with your lawyer or the court.
+          LawAid AI is an organizing and wellness tool. It is not a law firm, does not provide legal advice, and using it does not create a lawyer–client relationship. It is not
+          therapy or medical care. Legal rules and deadlines differ by location; always confirm with your lawyer or the court.{' '}
+          <a href="#/privacy" className="font-medium text-accent underline">
+            Privacy & terms
+          </a>
         </Card>
       </section>
 
@@ -233,5 +239,38 @@ export default function Settings() {
         </Modal>
       )}
     </div>
+  );
+}
+
+function PurchasePanel() {
+  const { pass } = useAccess();
+  const toast = useToast();
+  const [show, setShow] = useState(false);
+  if (!pass) return null;
+  return (
+    <section>
+      <SectionTitle>Your purchase</SectionTitle>
+      <Card className="space-y-3 p-5 text-sm">
+        <p>
+          <span className="text-muted">Status: </span>
+          <strong>Lifetime access — paid</strong>
+          {pass.email && <span className="text-muted"> · {pass.email}</span>}
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-muted">Access code:</span>
+          <code className="rounded bg-paper px-2 py-1 font-mono text-base tracking-widest">{show ? pass.code : '••••-••••-' + pass.code.slice(-4)}</code>
+          <Button size="sm" variant="ghost" onClick={() => setShow(!show)}>
+            {show ? 'Hide' : 'Show'}
+          </Button>
+          <Button size="sm" icon={Copy} onClick={async () => toast((await copyText(pass.code)) ? { tone: 'success', message: 'Access code copied' } : { tone: 'error', message: 'Could not copy' })}>
+            Copy
+          </Button>
+        </div>
+        <p className="text-muted">
+          To use LawAid AI on another phone, tablet or computer, open it there, choose <strong className="text-ink">Restore purchase</strong>, and enter your email and this code. Your case
+          information doesn't sync between devices — move it with Download backup / Restore from backup below.
+        </p>
+      </Card>
+    </section>
   );
 }
