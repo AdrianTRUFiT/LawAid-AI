@@ -10,6 +10,12 @@ const fs = require('fs');
 const path = require('path');
 
 const BASE = process.env.BASE_URL || 'http://localhost:3007';
+// The app is behind the paywall. Provide a purchased access pass (JSON from localStorage
+// 'lawaid.access.v1', e.g. written by e2e-purchase.cjs --out) via LAWAID_ACCESS_FILE.
+const LAWAID_ACCESS = process.env.LAWAID_ACCESS_FILE ? require('fs').readFileSync(process.env.LAWAID_ACCESS_FILE, 'utf8') : null;
+async function withAccess(ctx) {
+  if (LAWAID_ACCESS) await ctx.addInitScript((v) => localStorage.setItem('lawaid.access.v1', v), LAWAID_ACCESS);
+}
 const SHOTS = process.env.SHOTS;
 const STRICT = process.env.STRICT !== '0';
 
@@ -23,7 +29,7 @@ const VIEWPORTS = [
   { name: 'ipad-pro-portrait', ...devices['iPad Pro 11'] },
 ];
 
-const ROUTES = ['home', 'dates', 'todos', 'lawyer', 'lawyer?tab=questions', 'lawyer?tab=log', 'lawyer?tab=prep', 'journal', 'documents', 'costs', 'contacts', 'guide', 'settings'];
+const ROUTES = ['home', 'steady', 'privacy', 'dates', 'todos', 'lawyer', 'lawyer?tab=questions', 'lawyer?tab=log', 'lawyer?tab=prep', 'journal', 'documents', 'costs', 'contacts', 'guide', 'settings'];
 const DIALOGS = ['Date or deadline', 'To-do', 'Log a call or meeting', 'Question to ask', 'Note about what happened', 'Document', 'Bill or payment', 'Person'];
 
 const iso = (n) => {
@@ -106,6 +112,14 @@ async function audit(page, ctx, where) {
           break;
         }
       }
+      // Text that spills out of its own control (e.g. a label wider than its button).
+      for (const el of scope.querySelectorAll('button, a.inline-flex, [role=tab], [role=radio]')) {
+        if (!visible(el)) continue;
+        if (el.scrollWidth > el.clientWidth + 2 && getComputedStyle(el).overflow === 'visible') {
+          issues.push(`${where}: text overflows its control "${(el.textContent || '').trim().slice(0, 30)}" (${el.scrollWidth}>${el.clientWidth})`);
+          break;
+        }
+      }
       // Touch targets.
       if (touch) {
         const seen = new Set();
@@ -160,7 +174,21 @@ async function audit(page, ctx, where) {
   const all = [];
   for (const vp of VIEWPORTS) {
     const { name, defaultBrowserType, ...opts } = vp;
+    {
+      const pctx = await browser.newContext(opts);
+      const pp = await pctx.newPage();
+      await pp.goto(BASE);
+      await pp.getByRole('heading', { name: /Get through your legal case/ }).waitFor();
+      const pIssues = await audit(pp, opts, `${name} landing/paywall`);
+      await pp.getByRole('button', { name: 'Restore purchase' }).first().click();
+      pIssues.push(...(await audit(pp, opts, `${name} restore dialog`)));
+      if (SHOTS) await pp.screenshot({ path: path.join(SHOTS, `${name}-paywall.png`), fullPage: true });
+      if (pIssues.length) console.log(pIssues.map((i) => '    ' + i).join('\n'));
+      all.push(...pIssues);
+      await pctx.close();
+    }
     const ctx = await browser.newContext(opts);
+    await withAccess(ctx);
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));

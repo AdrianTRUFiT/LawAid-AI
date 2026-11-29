@@ -87,14 +87,14 @@ export function CheckInCard({ compact }: { compact?: boolean }) {
     <Card className="p-5">
       <p className="text-xs font-semibold uppercase tracking-wider text-muted">Daily check-in · 30 seconds</p>
       <h2 className="mt-1 font-serif text-xl font-semibold">How are you feeling right now?</h2>
-      <div role="radiogroup" aria-label="How are you feeling" className="mt-3 grid grid-cols-5 gap-1.5">
+      <div role="radiogroup" aria-label="How are you feeling" className="mt-3 flex flex-wrap gap-1.5">
         {STRESS_LEVELS.map((l) => (
           <button
             key={l.value}
             role="radio"
             aria-checked={stress === l.value}
             onClick={() => setStress(l.value)}
-            className={`rounded-xl border px-1 py-2.5 text-xs font-medium sm:text-sm ${stress === l.value ? 'border-ink bg-ink text-white' : 'border-line bg-white hover:border-ink/30'}`}
+            className={`grow whitespace-nowrap rounded-xl border px-3 py-2.5 text-sm font-medium ${stress === l.value ? 'border-ink bg-ink text-white' : 'border-line bg-white hover:border-ink/30'}`}
           >
             {l.label}
           </button>

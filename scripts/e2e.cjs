@@ -8,6 +8,12 @@ const os = require('os');
 const path = require('path');
 
 const BASE = process.env.BASE_URL || 'http://localhost:3007';
+// The app is behind the paywall. Provide a purchased access pass (JSON from localStorage
+// 'lawaid.access.v1', e.g. written by e2e-purchase.cjs --out) via LAWAID_ACCESS_FILE.
+const LAWAID_ACCESS = process.env.LAWAID_ACCESS_FILE ? require('fs').readFileSync(process.env.LAWAID_ACCESS_FILE, 'utf8') : null;
+async function withAccess(ctx) {
+  if (LAWAID_ACCESS) await ctx.addInitScript((v) => localStorage.setItem('lawaid.access.v1', v), LAWAID_ACCESS);
+}
 const SHOTS = process.env.SHOTS;
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const inDays = (n) => {
@@ -33,6 +39,7 @@ async function run(label, contextOpts) {
   step = 0;
   const browser = await chromium.launch();
   const context = await browser.newContext({ ...contextOpts, acceptDownloads: true });
+  await withAccess(context);
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
