@@ -2,10 +2,12 @@
 // and in the local test server. No database: Stripe is the system of record.
 //
 // Flow:
-//   POST /api/checkout  -> creates a Stripe Checkout Session ($9.99 one-time) with a random
-//                          access code in its metadata (also printed on the Stripe invoice/receipt).
-//   POST /api/verify    -> after redirect back, retrieves the session from Stripe, checks it is
-//                          a paid LawAid purchase for exactly $9.99 USD, returns a signed access pass.
+//   POST /api/checkout  -> creates a Stripe Checkout Session (one-time payment, no subscription) with a
+//                          random access code in its metadata (also printed on the Stripe invoice/receipt).
+//                          product 'lawaid-ai' ($49.99) or, after a verified LawAid purchase,
+//                          'mind-mastery' ($197.00 less the LawAid amount paid = $147.01), once per purchase.
+//   POST /api/verify    -> after redirect back, retrieves the session from Stripe, checks it is a paid
+//                          purchase of that product at the expected amount, returns a signed access pass.
 //   POST /api/restore   -> email + access code -> finds the paid session in Stripe -> access pass.
 //   POST /api/session   -> checks an access pass signature (cheap, no Stripe call).
 //
@@ -15,7 +17,9 @@
 // Optional env:
 //   STRIPE_MODE          'test' (default) or 'live'. Live keys are refused unless this is 'live'.
 //   APP_URL              canonical site URL for Stripe redirects (defaults to the request origin).
-//   PRICE_CENTS          defaults to 999. PRICE_CURRENCY defaults to 'usd'.
+//   PRICE_CENTS          LawAid AI price, defaults to 4999. PRICE_CURRENCY defaults to 'usd'.
+//   LEGACY_PRICE_CENTS   comma list of earlier LawAid prices still honoured for restore (default 999).
+//   MIND_MASTERY_CENTS   defaults to 19700. MIND_MASTERY_LIVE must be 'on' to sell it in live mode.
 
 import crypto from 'node:crypto';
 
@@ -28,9 +32,15 @@ export function config(env = process.env) {
     secret: env.ACCESS_TOKEN_SECRET || '',
     mode: env.STRIPE_MODE === 'live' ? 'live' : 'test',
     appUrl: (env.APP_URL || '').replace(/\/$/, ''),
-    price: Number(env.PRICE_CENTS || 999),
+    price: Number(env.PRICE_CENTS || 4999),
+    legacyPrices: String(env.LEGACY_PRICE_CENTS ?? '999')
+      .split(',')
+      .map((x) => Number(x.trim()))
+      .filter((n) => Number.isInteger(n) && n > 0),
     currency: (env.PRICE_CURRENCY || 'usd').toLowerCase(),
     productName: env.PRODUCT_NAME || 'LawAid AI — Lifetime Access',
+    mindMasteryPrice: Number(env.MIND_MASTERY_CENTS || 19700),
+    mindMasteryLive: env.MIND_MASTERY_LIVE === 'on',
   };
 }
 
@@ -100,8 +110,10 @@ const b64u = (buf) => Buffer.from(buf).toString('base64url');
 const hmac = (secret, data) => crypto.createHmac('sha256', secret).update(data).digest();
 const emailHash = (email) => crypto.createHash('sha256').update(String(email).trim().toLowerCase()).digest('hex').slice(0, 16);
 
-export function signPass(cfg, { sessionId, email }, now = Date.now()) {
-  const payload = b64u(JSON.stringify({ v: 1, sid: sessionId, em: emailHash(email), mode: cfg.mode, iat: Math.floor(now / 1000) }));
+export const PRODUCTS = { LAWAID: 'lawaid-ai', MIND_MASTERY: 'mind-mastery' };
+
+export function signPass(cfg, { sessionId, email, product = PRODUCTS.LAWAID }, now = Date.now()) {
+  const payload = b64u(JSON.stringify({ v: 1, sid: sessionId, em: emailHash(email), mode: cfg.mode, p: product, iat: Math.floor(now / 1000) }));
   return `${payload}.${b64u(hmac(cfg.secret, payload))}`;
 }
 
@@ -115,7 +127,7 @@ export function verifyPass(cfg, token) {
   try {
     const p = JSON.parse(Buffer.from(payload, 'base64url').toString());
     if (p.v !== 1 || p.mode !== cfg.mode || typeof p.sid !== 'string') return null;
-    return p;
+    return { ...p, p: p.p || PRODUCTS.LAWAID };
   } catch {
     return null;
   }
@@ -127,29 +139,55 @@ function safeEqual(a, b) {
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 }
 
-/** Is this Checkout Session a genuine, paid LawAid purchase at the configured price? */
-export function isValidPurchase(cfg, s) {
-  return (
+const productOf = (s) => s?.metadata?.product || PRODUCTS.LAWAID;
+const lawaidPrices = (cfg) => [cfg.price, ...cfg.legacyPrices];
+
+/** Is this Checkout Session a genuine, paid purchase of its product at the expected amount? */
+export function isValidPurchase(cfg, s, product = PRODUCTS.LAWAID) {
+  const base =
     !!s &&
     s.object === 'checkout.session' &&
     s.mode === 'payment' &&
     s.payment_status === 'paid' &&
     s.metadata?.app === APP_TAG &&
     typeof s.metadata?.access_code === 'string' &&
-    s.amount_total === cfg.price &&
     String(s.currency).toLowerCase() === cfg.currency &&
-    s.livemode === (cfg.mode === 'live')
-  );
+    s.livemode === (cfg.mode === 'live') &&
+    productOf(s) === product;
+  if (!base) return false;
+  if (product === PRODUCTS.LAWAID) return lawaidPrices(cfg).includes(s.amount_total);
+  if (product === PRODUCTS.MIND_MASTERY) {
+    const credit = Number(s.metadata.credit_amount);
+    return lawaidPrices(cfg).includes(credit) && s.amount_total === cfg.mindMasteryPrice - credit && typeof s.metadata.credit_session === 'string';
+  }
+  return false;
 }
 
 // ---------- Handlers ----------
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const SESSION_RE = /^cs_(test|live)_[A-Za-z0-9]+$/;
 
-export async function createCheckout(cfg, { origin, email }, fetchImpl) {
-  assertConfigured(cfg);
+async function getSession(cfg, id, fetchImpl) {
+  try {
+    return await stripe(cfg, 'GET', `/checkout/sessions/${id}`, null, fetchImpl);
+  } catch (e) {
+    if (e.status === 404) throw new HttpError(404, 'We could not find that purchase.', 'not_found');
+    throw e;
+  }
+}
+
+function baseUrl(cfg, origin) {
   const base = cfg.appUrl || origin;
   if (!/^https?:\/\//.test(base || '')) throw new HttpError(400, 'Unknown site address.', 'bad_origin');
+  return base;
+}
+
+export async function createCheckout(cfg, { origin, email, product = PRODUCTS.LAWAID, token }, fetchImpl) {
+  assertConfigured(cfg);
+  if (product === PRODUCTS.MIND_MASTERY) return createMindMasteryCheckout(cfg, { origin, token }, fetchImpl);
+  if (product !== PRODUCTS.LAWAID) throw new HttpError(400, 'Unknown product.', 'bad_product');
+  const base = baseUrl(cfg, origin);
   const code = newAccessCode();
   const cleanEmail = typeof email === 'string' && EMAIL_RE.test(email.trim()) ? email.trim() : undefined;
   const s = await stripe(
@@ -158,19 +196,28 @@ export async function createCheckout(cfg, { origin, email }, fetchImpl) {
     '/checkout/sessions',
     {
       mode: 'payment',
-      line_items: { 0: { quantity: 1, price_data: { currency: cfg.currency, unit_amount: cfg.price, product_data: { name: cfg.productName, description: 'One-time purchase. Lifetime access on your devices. No subscription.' } } } },
+      line_items: {
+        0: {
+          quantity: 1,
+          price_data: {
+            currency: cfg.currency,
+            unit_amount: cfg.price,
+            product_data: { name: cfg.productName, description: 'One-time purchase. Yours to keep on your devices. No subscription, no recurring fees.' },
+          },
+        },
+      },
       customer_email: cleanEmail,
       customer_creation: 'if_required',
       success_url: `${base}/?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${base}/?checkout=cancelled`,
-      metadata: { app: APP_TAG, access_code: code },
-      payment_intent_data: { metadata: { app: APP_TAG, access_code: code }, description: cfg.productName },
+      metadata: { app: APP_TAG, product: PRODUCTS.LAWAID, access_code: code },
+      payment_intent_data: { metadata: { app: APP_TAG, product: PRODUCTS.LAWAID, access_code: code }, description: cfg.productName },
       invoice_creation: {
         enabled: true,
         invoice_data: {
           description: 'Thank you for purchasing LawAid AI. Keep your access code to open LawAid AI on another device.',
           custom_fields: { 0: { name: 'Access code', value: code } },
-          metadata: { app: APP_TAG },
+          metadata: { app: APP_TAG, product: PRODUCTS.LAWAID },
         },
       },
       allow_promotion_codes: 'true',
@@ -180,20 +227,75 @@ export async function createCheckout(cfg, { origin, email }, fetchImpl) {
   return { url: s.url, id: s.id };
 }
 
+/** Mind Mastery with the LawAid AI purchase credited. Requires a verified, paid LawAid purchase; once per purchase. */
+async function createMindMasteryCheckout(cfg, { origin, token }, fetchImpl) {
+  if (cfg.mode === 'live' && !cfg.mindMasteryLive) throw new HttpError(503, 'Mind Mastery enrollment is not open yet.', 'mm_not_live');
+  const pass = verifyPass(cfg, token);
+  if (!pass || pass.p !== PRODUCTS.LAWAID) throw new HttpError(401, 'Please open LawAid AI on the device you purchased with.', 'invalid_pass');
+  const original = await getSession(cfg, pass.sid, fetchImpl);
+  if (!isValidPurchase(cfg, original, PRODUCTS.LAWAID)) throw new HttpError(403, 'Your LawAid AI purchase could not be verified.', 'invalid_purchase');
+  const existing = await stripe(
+    cfg,
+    'GET',
+    '/payment_intents/search',
+    { query: `metadata['credit_session']:'${original.id}' AND status:'succeeded'`, limit: 1 },
+    fetchImpl,
+  );
+  if (existing.data?.length) throw new HttpError(409, 'You are already enrolled in TRUFiT Mind Mastery.', 'already_enrolled');
+  const credit = original.amount_total;
+  const amount = cfg.mindMasteryPrice - credit;
+  const code = newAccessCode();
+  const base = baseUrl(cfg, origin);
+  const email = original.customer_details?.email || original.customer_email || undefined;
+  const money = (c) => `$${(c / 100).toFixed(2)}`;
+  const meta = { app: APP_TAG, product: PRODUCTS.MIND_MASTERY, access_code: code, credit_session: original.id, credit_amount: String(credit) };
+  const s = await stripe(
+    cfg,
+    'POST',
+    '/checkout/sessions',
+    {
+      mode: 'payment',
+      line_items: {
+        0: {
+          quantity: 1,
+          price_data: {
+            currency: cfg.currency,
+            unit_amount: amount,
+            product_data: {
+              name: 'TRUFiT Mind Mastery — 30-Day Transformational Program',
+              description: `Program price ${money(cfg.mindMasteryPrice)}, less your ${money(credit)} LawAid AI purchase credit. One-time payment.`,
+            },
+          },
+        },
+      },
+      customer_email: email,
+      success_url: `${base}/?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${base}/?enroll=cancelled`,
+      metadata: meta,
+      payment_intent_data: { metadata: meta, description: 'TRUFiT Mind Mastery (LawAid AI credit applied)' },
+      invoice_creation: {
+        enabled: true,
+        invoice_data: {
+          description: 'Welcome to TRUFiT Mind Mastery. Your LawAid AI purchase was credited toward the program price.',
+          custom_fields: { 0: { name: 'Enrollment code', value: code } },
+          metadata: { app: APP_TAG, product: PRODUCTS.MIND_MASTERY },
+        },
+      },
+    },
+    fetchImpl,
+  );
+  return { url: s.url, id: s.id, amount, credit };
+}
+
 export async function verifyCheckout(cfg, { sessionId }, fetchImpl) {
   assertConfigured(cfg);
-  if (typeof sessionId !== 'string' || !/^cs_(test|live)_[A-Za-z0-9]+$/.test(sessionId)) throw new HttpError(400, 'That purchase link is not valid.', 'bad_session');
-  let s;
-  try {
-    s = await stripe(cfg, 'GET', `/checkout/sessions/${sessionId}`, null, fetchImpl);
-  } catch (e) {
-    if (e.status === 404) throw new HttpError(404, 'We could not find that purchase.', 'not_found');
-    throw e;
-  }
+  if (typeof sessionId !== 'string' || !SESSION_RE.test(sessionId)) throw new HttpError(400, 'That purchase link is not valid.', 'bad_session');
+  const s = await getSession(cfg, sessionId, fetchImpl);
   if (s.status === 'open' || s.payment_status === 'unpaid') throw new HttpError(402, 'This payment has not completed yet.', 'unpaid');
-  if (!isValidPurchase(cfg, s)) throw new HttpError(403, 'This purchase could not be verified.', 'invalid_purchase');
+  const product = productOf(s);
+  if (!isValidPurchase(cfg, s, product)) throw new HttpError(403, 'This purchase could not be verified.', 'invalid_purchase');
   const email = s.customer_details?.email || s.customer_email || '';
-  return { token: signPass(cfg, { sessionId: s.id, email }), code: s.metadata.access_code, email };
+  return { product, token: signPass(cfg, { sessionId: s.id, email, product }), code: s.metadata.access_code, email, amount: s.amount_total };
 }
 
 export async function restoreAccess(cfg, { email, code }, fetchImpl) {
@@ -206,16 +308,19 @@ export async function restoreAccess(cfg, { email, code }, fetchImpl) {
     const list = await stripe(cfg, 'GET', '/checkout/sessions', { limit: 100, customer_details: { email: variant } }, fetchImpl);
     candidates.push(...(list.data || []));
   }
-  const match = candidates.find((s) => isValidPurchase(cfg, s) && safeEqual(s.metadata.access_code, c));
+  const match = candidates.find((s) => isValidPurchase(cfg, s, PRODUCTS.LAWAID) && safeEqual(s.metadata.access_code, c));
   if (!match) throw new HttpError(404, 'We could not find a purchase with that email and access code.', 'no_match');
-  return { token: signPass(cfg, { sessionId: match.id, email: e }), code: c, email: e };
+  // Also restore a Mind Mastery enrollment bought with this purchase's credit.
+  const mm = candidates.find((s) => isValidPurchase(cfg, s, PRODUCTS.MIND_MASTERY) && s.metadata.credit_session === match.id);
+  const products = mm ? [{ product: PRODUCTS.MIND_MASTERY, token: signPass(cfg, { sessionId: mm.id, email: e, product: PRODUCTS.MIND_MASTERY }), code: mm.metadata.access_code }] : [];
+  return { token: signPass(cfg, { sessionId: match.id, email: e }), code: c, email: e, amount: match.amount_total, products };
 }
 
 export function checkPass(cfg, { token }) {
   if (!cfg.secret) throw new HttpError(503, 'Not available.', 'not_configured');
   const p = verifyPass(cfg, token);
   if (!p) throw new HttpError(401, 'Access pass is not valid.', 'invalid_pass');
-  return { ok: true, mode: p.mode, since: p.iat };
+  return { ok: true, mode: p.mode, product: p.p, since: p.iat };
 }
 
 // ---------- tiny in-memory rate limiter (per warm instance; Stripe also rate-limits) ----------

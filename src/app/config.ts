@@ -15,4 +15,7 @@ export const LINKS = {
 /** Customer support contact shown on purchase, restore and privacy screens. */
 export const SUPPORT_EMAIL = (env.VITE_SUPPORT_EMAIL as string) || '';
 
-export const PRICE_LABEL = '$9.99';
+export const PRICE_LABEL = '$49.99';
+
+/** Where Mind Mastery members open their program after enrolling (not yet connected → shown as pending). */
+export const MIND_MASTERY_ACCESS_URL = (env.VITE_MIND_MASTERY_ACCESS_URL as string) || '';

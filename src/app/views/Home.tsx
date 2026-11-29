@@ -17,6 +17,7 @@ import {
 import { useStore } from '../store';
 import { homeSummary, wellnessSummary } from '../logic';
 import { CheckInCard } from './Steady';
+import { cancelledEnrollment } from '../access';
 import { principleForToday } from '../wellness/principles';
 import { useEditor } from '../forms';
 import { navigate } from '../router';
@@ -33,6 +34,11 @@ function greeting(name: string) {
 export default function Home() {
   const { data, activeCase, update, dispatch } = useStore();
   const edit = useEditor();
+  const [enrollCancelled] = React.useState(() => {
+    const c = cancelledEnrollment();
+    if (c) window.history.replaceState(null, '', `${window.location.pathname}#/home`);
+    return c;
+  });
   if (!activeCase) return null;
   const today = todayISO();
   const s = homeSummary(data, activeCase.id, today);
@@ -63,6 +69,11 @@ export default function Home() {
 
   return (
     <div className="space-y-8">
+      {enrollCancelled && (
+        <div role="status" className="rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn">
+          Mind Mastery enrollment was cancelled — you were not charged. You can enroll later from Stay steady.
+        </div>
+      )}
       <div>
         <p className="text-sm text-muted">{formatDate(today, { weekday: true })}</p>
         <h1 className="mt-1 font-serif text-3xl font-semibold tracking-tight">{greeting(data.profile.name)}</h1>

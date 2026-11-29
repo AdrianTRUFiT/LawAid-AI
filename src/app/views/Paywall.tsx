@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -19,6 +19,9 @@ import { PRICE_LABEL, SUPPORT_EMAIL } from '../config';
 import { PRINCIPLES } from '../wellness/principles';
 import { PrivacyContent } from './Privacy';
 import { copyText } from '../utils';
+import { MindMasteryOffer } from '../components/MindMasteryOffer';
+import { PressureCheckCard, PressureCheckResult } from '../acquisition/PressureCheck';
+import type { Report } from '../reports/report';
 
 function Logo() {
   return (
@@ -44,7 +47,7 @@ function BuyButton({ label = `Get LawAid AI — ${PRICE_LABEL}` }: { label?: str
           setBusy(true);
           setError('');
           try {
-            const { url } = await api.startCheckout();
+            const { url } = await api.startCheckout({ email: undefined });
             window.location.assign(url);
           } catch (e) {
             setError((e as Error).message);
@@ -65,7 +68,7 @@ function BuyButton({ label = `Get LawAid AI — ${PRICE_LABEL}` }: { label?: str
 }
 
 export function RestoreForm({ onDone }: { onDone?: () => void }) {
-  const { grant } = useAccess();
+  const { grant, addOwned } = useAccess();
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -84,7 +87,8 @@ export function RestoreForm({ onDone }: { onDone?: () => void }) {
         setError('');
         try {
           const r = await api.restore(email.trim(), code);
-          grant({ token: r.token, code: r.code, email: r.email });
+          grant({ token: r.token, code: r.code, email: r.email, amount: r.amount });
+          addOwned(r.products ?? []);
           cleanUrl();
           onDone?.();
         } catch (err) {
@@ -120,6 +124,15 @@ export default function Paywall() {
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const cancelled = cancelledCheckout();
+  const [insight, setInsight] = useState<Report | null>(null);
+  const resultRef = useRef<HTMLDivElement>(null);
+  const showInsight = (r: Report) => {
+    setInsight(r);
+    setTimeout(() => {
+      resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      (resultRef.current?.querySelector('#your-insight') as HTMLElement | null)?.focus({ preventScroll: true });
+    }, 50);
+  };
 
   const pillars = [
     {
@@ -145,8 +158,8 @@ export default function Paywall() {
   ];
 
   const faqs = [
-    { q: 'Is this a subscription?', a: `No. You pay ${PRICE_LABEL} once and keep access. No recurring charges.` },
-    { q: 'Is this legal advice or therapy?', a: 'No. LawAid AI helps you stay organized, prepared and steady. It does not replace your lawyer, the court, or a licensed mental-health professional.' },
+    { q: 'Is this a subscription or an AI chatbot?', a: `Neither. You pay ${PRICE_LABEL} once and keep it — no subscription, no trial, no recurring fees. Its guidance is authored by TRUFiT Performance Wellness and works on your device, without sending your case to an AI service.` },
+    { q: 'Is this legal advice or therapy?', a: 'No. LawAid AI is not a law firm, legal representative or medical provider. It helps you stay organized, prepared and steady, and get more from your lawyer, the court and the professionals who support you.' },
     { q: 'Do I need a lawyer to use it?', a: 'No. It works whether you have a lawyer, are looking for one, or are representing yourself.' },
     { q: 'Who can see my information?', a: 'Only you. Everything stays on your device — we never receive your case details. You can download a backup at any time.' },
     { q: 'Can I use it on my phone and computer?', a: 'Yes. It works on phones, tablets and computers. Open it on another device with your email and access code. (Your information stays on each device; move it with a backup file.)' },
@@ -168,42 +181,38 @@ export default function Paywall() {
           </div>
         )}
 
-        <section className="grid items-center gap-8 py-6 md:grid-cols-[1.25fr_1fr] md:py-12">
+        <section className="grid items-start gap-8 py-6 md:grid-cols-[1.15fr_1fr] md:py-12 [&>*]:min-w-0">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-wider text-accent">For divorce, custody and other legal challenges</p>
+            <p className="text-sm font-semibold uppercase tracking-wider text-accent">For divorce, custody and other legal and life transitions</p>
             <h1 className="mt-3 font-serif text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">Get through your legal case with a clear head and an organized plan.</h1>
             <p className="mt-4 max-w-xl text-lg text-muted">
-              LawAid AI keeps your dates, documents, costs and questions in one private place — and gives you practical tools to stay steady, focus on what you can control, and keep
-              moving forward.
+              LawAid AI brings practical organization, personal accountability and Performance Wellness together in one private place — so you can stay steady, focus on what you
+              can control, and keep moving forward.
             </p>
             <div className="mt-7">
               <BuyButton />
               <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
                 <span className="inline-flex items-center gap-1">
-                  <Check size={15} className="text-accent" aria-hidden /> One-time payment
+                  <Check size={15} className="text-accent" aria-hidden /> One-time purchase — yours to keep
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <Check size={15} className="text-accent" aria-hidden /> No subscription
+                  <Check size={15} className="text-accent" aria-hidden /> No subscription or recurring fees
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <Check size={15} className="text-accent" aria-hidden /> Instant access
                 </span>
               </p>
+              <p className="mt-4 text-sm font-medium text-ink-soft">Powered by TRUFiT Performance Wellness</p>
             </div>
           </div>
-          <Card className="p-6">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted">The 12 Under Pressure principles</p>
-            <ul className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
-              {PRINCIPLES.map((p) => (
-                <li key={p.id} className="flex items-center gap-2">
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-semibold text-accent">{p.number}</span>
-                  {p.name.replace(' Under Pressure', '')}
-                </li>
-              ))}
-            </ul>
-            <p className="mt-4 text-sm text-muted">From TRUFiT Performance Wellness by Adrian TRUFiT — practical habits for performing when it matters most.</p>
-          </Card>
+          {!insight && <PressureCheckCard onResult={showInsight} />}
         </section>
+
+        {insight && (
+          <div ref={resultRef}>
+            <PressureCheckResult report={insight} buy={<BuyButton />} onRestart={() => setInsight(null)} />
+          </div>
+        )}
 
         <section aria-labelledby="whats-inside" className="py-8">
           <h2 id="whats-inside" className="font-serif text-3xl font-semibold">
@@ -225,6 +234,23 @@ export default function Paywall() {
               </Card>
             ))}
           </div>
+        </section>
+
+        <section aria-labelledby="principles" className="py-8">
+          <Card className="p-6">
+            <h2 id="principles" className="font-serif text-2xl font-semibold">
+              The 12 Under Pressure principles
+            </h2>
+            <ul className="mt-4 grid grid-cols-2 gap-x-3 gap-y-2 text-sm sm:grid-cols-3 lg:grid-cols-4">
+              {PRINCIPLES.map((p) => (
+                <li key={p.id} className="flex items-center gap-2">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-semibold text-accent">{p.number}</span>
+                  {p.name.replace(' Under Pressure', '')}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-4 text-sm text-muted">From TRUFiT Performance Wellness by Adrian TRUFiT — practical habits for performing when it matters most.</p>
+          </Card>
         </section>
 
         <section className="grid gap-4 py-8 md:grid-cols-2">
@@ -285,7 +311,7 @@ export default function Paywall() {
             Contact support
           </a>
         )}
-        <p className="mt-3 px-4 text-xs">LawAid AI is not a law firm and does not provide legal advice or mental-health treatment.</p>
+        <p className="mt-3 px-4 text-xs">Powered by TRUFiT Performance Wellness. LawAid AI is not a law firm, legal representative or medical provider, and does not provide legal advice or mental-health treatment.</p>
       </footer>
 
       {restoreOpen && (
@@ -345,7 +371,7 @@ export function Confirming() {
 }
 
 export function PurchaseSuccess() {
-  const { pass, dismissPurchased } = useAccess();
+  const { pass, dismissPurchased, owns } = useAccess();
   const [copied, setCopied] = useState(false);
   if (!pass) return null;
   const body = `My LawAid AI access code is ${pass.code}\nEmail used at checkout: ${pass.email}\n\nTo open LawAid AI on another device, choose "Restore purchase" and enter this email and code.`;
@@ -381,9 +407,15 @@ export function PurchaseSuccess() {
             </a>
           </div>
         </div>
-        <Button variant="primary" className="mt-6 w-full py-3 text-base" onClick={dismissPurchased}>
-          Continue <ArrowRight size={18} aria-hidden />
-        </Button>
+        {owns('mind-mastery') ? (
+          <Button variant="primary" className="mt-6 w-full py-3 text-base" onClick={dismissPurchased}>
+            Continue <ArrowRight size={18} aria-hidden />
+          </Button>
+        ) : (
+          <div className="mt-6">
+            <MindMasteryOffer onContinue={dismissPurchased} compact />
+          </div>
+        )}
       </Card>
     </div>
   );

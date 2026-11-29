@@ -9,7 +9,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.join(root, 'dist');
 const PORT = Number(process.env.PORT || 3007);
 const routes = {};
-for (const name of ['checkout', 'verify', 'restore', 'session']) {
+for (const name of ['checkout', 'verify', 'restore', 'session', 'lead']) {
   routes[`/api/${name}`] = (await import(path.join(root, 'api', `${name}.js`))).default;
 }
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };

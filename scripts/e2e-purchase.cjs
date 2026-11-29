@@ -89,9 +89,9 @@ async function payWithTestCard(page, card = '4242424242424242') {
 
     await a.goto(BASE);
     await a.getByRole('heading', { name: /Get through your legal case/ }).waitFor();
-    assert(await a.getByText('$9.99').first().isVisible(), 'price shown');
+    assert(await a.getByText('$49.99').first().isVisible(), 'price shown');
     await shot(a, 'p01-landing');
-    log('Landing page shows the offer and $9.99 price; app is locked');
+    log('Landing page shows the offer and $49.99 price; app is locked');
 
     // Cancelled checkout -> notice, no access
     await a.getByRole('button', { name: /Get LawAid AI/ }).first().click();

@@ -20,6 +20,7 @@ import Privacy from './app/views/Privacy';
 import ErrorBoundary from './app/ErrorBoundary';
 import { AccessProvider, useAccess } from './app/access';
 import Paywall, { Confirming, PurchaseSuccess } from './app/views/Paywall';
+import { EnrollmentSuccess } from './app/components/MindMasteryOffer';
 
 const VIEWS = {
   home: Home,
@@ -37,9 +38,10 @@ const VIEWS = {
 } as const;
 
 function Gate() {
-  const { status, justPurchased } = useAccess();
+  const { status, justPurchased, justEnrolled } = useAccess();
   if (status === 'confirming') return <Confirming />;
   if (status === 'locked') return <Paywall />;
+  if (justEnrolled) return <EnrollmentSuccess />;
   if (justPurchased) return <PurchaseSuccess />;
   return <Shell />;
 }

@@ -180,6 +180,13 @@ async function audit(page, ctx, where) {
       await pp.goto(BASE);
       await pp.getByRole('heading', { name: /Get through your legal case/ }).waitFor();
       const pIssues = await audit(pp, opts, `${name} landing/paywall`);
+      const pc = pp.getByTestId('pressure-check');
+      pIssues.push(...(await audit(pp, opts, `${name} pressure check`)));
+      await pc.getByRole('radio').first().click();
+      for (let i = 0; i < 3; i++) await pc.getByRole('radio').first().click();
+      await pp.getByTestId('report').waitFor();
+      pIssues.push(...(await audit(pp, opts, `${name} insight + report`)));
+      if (SHOTS) await pp.screenshot({ path: path.join(SHOTS, `${name}-insight.png`), fullPage: true });
       await pp.getByRole('button', { name: 'Restore purchase' }).first().click();
       pIssues.push(...(await audit(pp, opts, `${name} restore dialog`)));
       if (SHOTS) await pp.screenshot({ path: path.join(SHOTS, `${name}-paywall.png`), fullPage: true });
@@ -228,6 +235,18 @@ async function audit(page, ctx, where) {
       if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}-dialog-${d.replace(/\W/g, '_')}.png`) });
       await page.keyboard.press('Escape');
     }
+    // Mind Mastery offer + member report
+    await page.evaluate(() => (window.location.hash = '#/steady'));
+    await page.getByRole('button', { name: 'Enroll with my credit' }).click();
+    await page.getByRole('dialog').getByTestId('mind-mastery-offer').waitFor();
+    issues.push(...(await audit(page, opts, `${name} Mind Mastery offer`)));
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}-mm-offer.png`) });
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'My Performance Wellness Report' }).click();
+    await page.getByRole('dialog').getByTestId('report').waitFor();
+    issues.push(...(await audit(page, opts, `${name} member report`)));
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => (window.location.hash = '#/home'));
     // Search + more menu
     await page.getByRole('button', { name: /Search your case/ }).click();
     issues.push(...(await audit(page, opts, `${name} search`)));

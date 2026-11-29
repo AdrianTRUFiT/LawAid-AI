@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Check, LifeBuoy, MessageSquareQuote, Plus, Shuffle, Trash2, Wind, X } from 'lucide-react';
+import { ArrowRight, Check, FileText, LifeBuoy, MessageSquareQuote, Plus, Shuffle, Trash2, Wind, X } from 'lucide-react';
 import { useStore, useToast } from '../store';
 import { wellnessSummary } from '../logic';
 import { PRINCIPLES, Principle, SLEEP_LEVELS, STRESS_LEVELS, principleById, principleForToday } from '../wellness/principles';
@@ -8,6 +8,8 @@ import { copyText, formatDate, todayISO, uid } from '../utils';
 import { useLocation } from '../router';
 import type { ControlZone, Wellness } from '../types';
 import GoFurther from '../components/GoFurther';
+import { buildMemberReport } from '../reports/report';
+import { ReportActions, ReportView } from '../reports/ReportView';
 
 function useWellness() {
   const { data, dispatch } = useStore();
@@ -455,6 +457,8 @@ export default function Steady() {
   const s = useMemo(() => wellnessSummary(w, today), [w, today]);
   const [open, setOpen] = useState<null | 'breathe' | 'sort' | 'conversation'>(null);
   const [principle, setPrinciple] = useState<Principle | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
+  const { data, activeCase } = useStore();
 
   useEffect(() => {
     const id = params.get('principle');
@@ -475,6 +479,11 @@ export default function Steady() {
       <PageHeader
         title="Stay steady"
         subtitle="TRUFiT Performance Wellness tools to help you manage pressure, focus on what you can control, and keep moving forward."
+        actions={
+          <Button icon={FileText} onClick={() => setReportOpen(true)}>
+            My Performance Wellness Report
+          </Button>
+        }
       />
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2 [&>*]:min-w-0">
@@ -612,6 +621,11 @@ export default function Steady() {
             clearParams();
           }}
         />
+      )}
+      {reportOpen && (
+        <Modal title="My Performance Wellness Report" onClose={() => setReportOpen(false)} wide footer={<ReportActions report={buildMemberReport(data, activeCase?.id ?? null)} />}>
+          <ReportView report={buildMemberReport(data, activeCase?.id ?? null)} />
+        </Modal>
       )}
       {principle && (
         <PrincipleModal

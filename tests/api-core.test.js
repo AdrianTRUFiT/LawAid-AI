@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkPass, config, createCheckout, isValidPurchase, newAccessCode, normalizeCode, restoreAccess, signPass, verifyCheckout, verifyPass } from '../api/_lib/core.js';
+import { PRODUCTS, signPass as sign2, checkPass, config, createCheckout, isValidPurchase, newAccessCode, normalizeCode, restoreAccess, signPass, verifyCheckout, verifyPass } from '../api/_lib/core.js';
 
 const cfg = config({ STRIPE_SECRET_KEY: 'rk_test_dummy', ACCESS_TOKEN_SECRET: 'x'.repeat(48) });
 
@@ -10,7 +10,7 @@ function paidSession(over = {}) {
     mode: 'payment',
     status: 'complete',
     payment_status: 'paid',
-    amount_total: 999,
+    amount_total: 4999,
     currency: 'usd',
     livemode: false,
     metadata: { app: 'lawaid', access_code: 'ABCD-EFGH-JKLM' },
@@ -59,7 +59,7 @@ describe('access codes and passes', () => {
 });
 
 describe('purchase validation', () => {
-  it('accepts only paid $9.99 LawAid sessions in the right mode', () => {
+  it('accepts only paid $49.99 LawAid sessions in the right mode', () => {
     expect(isValidPurchase(cfg, paidSession())).toBe(true);
     expect(isValidPurchase(cfg, paidSession({ payment_status: 'unpaid' }))).toBe(false);
     expect(isValidPurchase(cfg, paidSession({ amount_total: 100 }))).toBe(false);
@@ -75,13 +75,15 @@ describe('checkout', () => {
     await expect(createCheckout(config({}), { origin: 'https://x.test' })).rejects.toMatchObject({ status: 503 });
     await expect(createCheckout({ ...cfg, key: 'sk_live_123' }, { origin: 'https://x.test' })).rejects.toMatchObject({ code: 'live_key_refused' });
   });
-  it('creates a $9.99 one-time session with an access code and redirect URLs', async () => {
+  it('creates a $49.99 one-time session with an access code and redirect URLs', async () => {
     const f = fakeFetch([['/v1/checkout/sessions', (_u, init) => ({ body: { id: 'cs_test_new', url: 'https://checkout.stripe.com/c/pay/cs_test_new', _sent: init.body } })]]);
     const r = await createCheckout(cfg, { origin: 'https://app.test', email: 'pat@example.com' }, f);
     expect(r.url).toContain('checkout.stripe.com');
     const sent = new URLSearchParams(f.calls[0].init.body);
     expect(sent.get('mode')).toBe('payment');
-    expect(sent.get('line_items[0][price_data][unit_amount]')).toBe('999');
+    expect(sent.get('line_items[0][price_data][unit_amount]')).toBe('4999');
+    expect(sent.get('mode')).not.toBe('subscription');
+    expect(sent.get('metadata[product]')).toBe('lawaid-ai');
     expect(sent.get('line_items[0][price_data][currency]')).toBe('usd');
     expect(sent.get('metadata[app]')).toBe('lawaid');
     expect(sent.get('metadata[access_code]')).toMatch(/^.{4}-.{4}-.{4}$/);
@@ -121,5 +123,90 @@ describe('verify and restore', () => {
     await expect(restoreAccess(cfg, { email: 'nope', code: 'ABCD-EFGH-JKLM' }, f)).rejects.toMatchObject({ status: 400 });
     const unpaidOnly = fakeFetch([['/v1/checkout/sessions', () => ({ body: { data: [paidSession({ payment_status: 'unpaid' })] } })]]);
     await expect(restoreAccess(cfg, { email: 'pat@example.com', code: 'ABCD-EFGH-JKLM' }, unpaidOnly)).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe('legacy price and Mind Mastery credit', () => {
+  it('still honours earlier $9.99 test purchases for restore, but not arbitrary amounts', () => {
+    expect(isValidPurchase(cfg, paidSession({ amount_total: 999 }))).toBe(true);
+    expect(isValidPurchase(cfg, paidSession({ amount_total: 2500 }))).toBe(false);
+  });
+
+  const mmSession = (over = {}) =>
+    paidSession({
+      id: 'cs_test_mm1',
+      amount_total: 14701,
+      metadata: { app: 'lawaid', product: 'mind-mastery', access_code: 'MMMM-NNNN-PPPP', credit_session: 'cs_test_abc123', credit_amount: '4999' },
+      ...over,
+    });
+
+  it('validates Mind Mastery at $197.00 minus the LawAid credit', () => {
+    expect(isValidPurchase(cfg, mmSession(), PRODUCTS.MIND_MASTERY)).toBe(true);
+    expect(isValidPurchase(cfg, mmSession({ amount_total: 100 }), PRODUCTS.MIND_MASTERY)).toBe(false);
+    expect(isValidPurchase(cfg, mmSession(), PRODUCTS.LAWAID)).toBe(false);
+    expect(isValidPurchase(cfg, paidSession(), PRODUCTS.MIND_MASTERY)).toBe(false);
+  });
+
+  it('creates a $147.01 Mind Mastery checkout only for a verified, paid LawAid purchase', async () => {
+    const token = signPass(cfg, { sessionId: 'cs_test_abc123', email: 'pat@example.com' });
+    const f = fakeFetch([
+      ['/v1/checkout/sessions/cs_test_abc123', () => ({ body: paidSession() })],
+      ['/v1/payment_intents/search', () => ({ body: { data: [] } })],
+      ['/v1/checkout/sessions', (_u, init) => ({ body: { id: 'cs_test_mm', url: 'https://checkout.stripe.com/c/pay/cs_test_mm', _b: init.body } })],
+    ]);
+    const r = await createCheckout(cfg, { origin: 'https://app.test', product: 'mind-mastery', token }, f);
+    expect(r).toMatchObject({ amount: 14701, credit: 4999 });
+    const sent = new URLSearchParams(f.calls.at(-1).init.body);
+    expect(sent.get('line_items[0][price_data][unit_amount]')).toBe('14701');
+    expect(sent.get('metadata[credit_session]')).toBe('cs_test_abc123');
+    expect(sent.get('mode')).toBe('payment');
+  });
+
+  it('refuses Mind Mastery without a valid pass, twice for one purchase, or in live mode unless enabled', async () => {
+    await expect(createCheckout(cfg, { origin: 'https://app.test', product: 'mind-mastery', token: 'forged.x' })).rejects.toMatchObject({ status: 401 });
+    const token = signPass(cfg, { sessionId: 'cs_test_abc123', email: 'pat@example.com' });
+    const dup = fakeFetch([
+      ['/v1/checkout/sessions/cs_test_abc123', () => ({ body: paidSession() })],
+      ['/v1/payment_intents/search', () => ({ body: { data: [{ id: 'pi_1' }] } })],
+    ]);
+    await expect(createCheckout(cfg, { origin: 'https://app.test', product: 'mind-mastery', token }, dup)).rejects.toMatchObject({ status: 409 });
+    const mmPass = signPass(cfg, { sessionId: 'cs_test_mm1', email: 'pat@example.com', product: 'mind-mastery' });
+    await expect(createCheckout(cfg, { origin: 'https://app.test', product: 'mind-mastery', token: mmPass })).rejects.toMatchObject({ status: 401 });
+    const live = config({ STRIPE_SECRET_KEY: 'sk_live_x', ACCESS_TOKEN_SECRET: 'x'.repeat(48), STRIPE_MODE: 'live' });
+    await expect(createCheckout(live, { origin: 'https://app.test', product: 'mind-mastery', token })).rejects.toMatchObject({ code: 'mm_not_live' });
+  });
+
+  it('verifies a Mind Mastery session into a mind-mastery pass, and restore returns both products', async () => {
+    const f = fakeFetch([['/v1/checkout/sessions/cs_test_mm1', () => ({ body: mmSession() })]]);
+    const r = await verifyCheckout(cfg, { sessionId: 'cs_test_mm1' }, f);
+    expect(r.product).toBe('mind-mastery');
+    expect(verifyPass(cfg, r.token)?.p).toBe('mind-mastery');
+    const list = fakeFetch([['/v1/checkout/sessions', () => ({ body: { data: [paidSession(), mmSession()] } })]]);
+    const rr = await restoreAccess(cfg, { email: 'pat@example.com', code: 'ABCD-EFGH-JKLM' }, list);
+    expect(rr.products.map((p) => p.product)).toEqual(['mind-mastery']);
+  });
+
+  it('old passes without a product are LawAid passes', () => {
+    const p = verifyPass(cfg, sign2(cfg, { sessionId: 'cs_test_1', email: 'a@b.co' }));
+    expect(p.p).toBe('lawaid-ai');
+  });
+});
+
+describe('report requests (leads)', async () => {
+  const { sanitizeLead, submitLead } = await import('../api/_lib/lead.js');
+  const body = { email: 'pat@example.com', consentReport: true, consentMarketing: false, report: { title: 'T', actions: ['a', 'b'] } };
+  it('requires a valid email and explicit consent to email the report', () => {
+    expect(() => sanitizeLead({ ...body, email: 'nope' })).toThrow(/valid email/);
+    expect(() => sanitizeLead({ ...body, consentReport: false })).toThrow(/confirm/);
+    expect(sanitizeLead(body).consent).toMatchObject({ report: true, marketing: false });
+  });
+  it('is unavailable until a webhook is configured, then forwards the request', async () => {
+    await expect(submitLead({}, body)).rejects.toMatchObject({ status: 503 });
+    let sent;
+    const f = async (url, init) => ((sent = { url, init }), { ok: true });
+    await submitLead({ LEAD_WEBHOOK_URL: 'https://hooks.example/x', LEAD_WEBHOOK_SECRET: 's' }, body, f);
+    expect(sent.url).toBe('https://hooks.example/x');
+    expect(JSON.parse(sent.init.body).consent.marketing).toBe(false);
+    expect(sent.init.headers['X-LawAid-Secret']).toBe('s');
   });
 });

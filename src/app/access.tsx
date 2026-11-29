@@ -4,12 +4,40 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 // /api/session on start-up (and keeps working offline if that check can't be reached).
 
 export const ACCESS_KEY = 'lawaid.access.v1';
+/** Other TRUFiT products owned on this device (shape shared with future Performance Wellness products). */
+export const OWNED_KEY = 'trufit.products.v1';
 
 export interface AccessPass {
   token: string;
   code: string;
   email: string;
   verifiedAt: string;
+  /** Amount paid in cents (used for the Mind Mastery purchase credit). */
+  amount?: number;
+}
+
+export interface OwnedProduct {
+  product: string;
+  token: string;
+  code: string;
+  addedAt: string;
+}
+
+function readOwned(): OwnedProduct[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(OWNED_KEY) || '[]');
+    return Array.isArray(v) ? v.filter((x) => x && typeof x.product === 'string' && typeof x.token === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeOwned(list: OwnedProduct[]) {
+  try {
+    localStorage.setItem(OWNED_KEY, JSON.stringify(list));
+  } catch {
+    /* storage unavailable */
+  }
 }
 
 function readPass(): AccessPass | null {
@@ -44,11 +72,21 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   return data as T;
 }
 
+interface VerifyResult {
+  product: string;
+  token: string;
+  code: string;
+  email: string;
+  amount?: number;
+}
+
 export const api = {
-  startCheckout: (email?: string) => post<{ url: string }>('/api/checkout', { email }),
-  verify: (sessionId: string) => post<{ token: string; code: string; email: string }>('/api/verify', { sessionId }),
-  restore: (email: string, code: string) => post<{ token: string; code: string; email: string }>('/api/restore', { email, code }),
+  startCheckout: (opts: { email?: string; product?: string; token?: string } = {}) => post<{ url: string; amount?: number }>('/api/checkout', opts),
+  verify: (sessionId: string) => post<VerifyResult>('/api/verify', { sessionId }),
+  restore: (email: string, code: string) =>
+    post<{ token: string; code: string; email: string; amount?: number; products?: { product: string; token: string; code: string }[] }>('/api/restore', { email, code }),
   check: (token: string) => post<{ ok: true }>('/api/session', { token }),
+  requestReport: (body: unknown) => post<{ ok: true }>('/api/lead', body),
 };
 
 type Status = 'locked' | 'unlocked' | 'confirming';
@@ -58,6 +96,12 @@ interface AccessApi {
   pass: AccessPass | null;
   /** Set right after a successful purchase so the app can show the access code once. */
   justPurchased: boolean;
+  /** Set right after a Mind Mastery enrollment is confirmed. */
+  justEnrolled: OwnedProduct | null;
+  owned: OwnedProduct[];
+  owns: (product: string) => boolean;
+  addOwned: (items: { product: string; token: string; code: string }[]) => void;
+  dismissEnrolled: () => void;
   confirmError: string | null;
   grant: (p: Omit<AccessPass, 'verifiedAt'>, opts?: { purchased?: boolean }) => void;
   revoke: () => void;
@@ -80,6 +124,17 @@ export function AccessProvider({ children }: { children: React.ReactNode }) {
   const [pendingSession, setPendingSession] = useState<string | null>(sessionIdFromUrl);
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [justPurchased, setJustPurchased] = useState(false);
+  const [owned, setOwned] = useState<OwnedProduct[]>(readOwned);
+  const [justEnrolled, setJustEnrolled] = useState<OwnedProduct | null>(null);
+
+  const addOwned = useCallback((items: { product: string; token: string; code: string }[]) => {
+    if (!items.length) return;
+    setOwned((prev) => {
+      const next = [...prev.filter((p) => !items.some((i) => i.product === p.product)), ...items.map((i) => ({ ...i, addedAt: new Date().toISOString() }))];
+      writeOwned(next);
+      return next;
+    });
+  }, []);
   const [attempt, setAttempt] = useState(0);
 
   const grant = useCallback((p: Omit<AccessPass, 'verifiedAt'>, opts?: { purchased?: boolean }) => {
@@ -103,7 +158,13 @@ export function AccessProvider({ children }: { children: React.ReactNode }) {
       .verify(pendingSession)
       .then((r) => {
         if (cancelled) return;
-        grant({ token: r.token, code: r.code, email: r.email }, { purchased: true });
+        if (r.product && r.product !== 'lawaid-ai') {
+          const item = { product: r.product, token: r.token, code: r.code };
+          addOwned([item]);
+          setJustEnrolled({ ...item, addedAt: new Date().toISOString() });
+        } else {
+          grant({ token: r.token, code: r.code, email: r.email, amount: r.amount }, { purchased: true });
+        }
         setPendingSession(null);
         cleanUrl();
       })
@@ -116,7 +177,7 @@ export function AccessProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [pendingSession, attempt, grant]);
+  }, [pendingSession, attempt, grant, addOwned]);
 
   // Check an existing pass with the server (cheap signature check). Offline = keep access.
   useEffect(() => {
@@ -129,12 +190,15 @@ export function AccessProvider({ children }: { children: React.ReactNode }) {
 
   // Keep other open tabs in sync.
   useEffect(() => {
-    const on = (e: StorageEvent) => e.key === ACCESS_KEY && setPass(readPass());
+    const on = (e: StorageEvent) => {
+      if (e.key === ACCESS_KEY) setPass(readPass());
+      if (e.key === OWNED_KEY) setOwned(readOwned());
+    };
     window.addEventListener('storage', on);
     return () => window.removeEventListener('storage', on);
   }, []);
 
-  const status: Status = pendingSession && !pass ? 'confirming' : pass ? 'unlocked' : 'locked';
+  const status: Status = pendingSession ? 'confirming' : pass ? 'unlocked' : 'locked';
 
   return (
     <AccessContext.Provider
@@ -142,6 +206,11 @@ export function AccessProvider({ children }: { children: React.ReactNode }) {
         status,
         pass,
         justPurchased,
+        justEnrolled,
+        owned,
+        owns: (product: string) => product === 'lawaid-ai' ? !!pass : owned.some((o) => o.product === product),
+        addOwned,
+        dismissEnrolled: () => setJustEnrolled(null),
         confirmError,
         grant,
         revoke,
@@ -168,4 +237,5 @@ export function useAccess() {
 }
 
 export const cancelledCheckout = () => new URLSearchParams(window.location.search).get('checkout') === 'cancelled';
+export const cancelledEnrollment = () => new URLSearchParams(window.location.search).get('enroll') === 'cancelled';
 export { cleanUrl };
