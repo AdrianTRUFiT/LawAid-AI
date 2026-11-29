@@ -30,7 +30,7 @@ one-time · combined **$246** · **no purchase credits or discounted upgrades** 
 | Returning on another device | **PASS (refusal path)** / NOT RUN (success path) | Restore refuses an unknown email or code against real Stripe; success needs a real paid session. |
 | Customer delivery and recovery | **PASS** (access code on screen, "email it to myself", restore), **NOT RUN** (Stripe receipt email: test mode sends none) | |
 | Duplicate purchase prevention | **PASS** (unit, 409 + no checkout created) / NOT RUN (real second purchase) | |
-| Pricing requalification | **PASS** | See the regression results. |
+| Pricing requalification | **PASS** | Regression on commit `9e5ae7a`: unit **44/44**, e2e features **79/79**, wellness and security **28/28**, commercial **22/22** (173 checks), responsive audit **0 issues** on 7 devices. |
 | Independent acceptance (WS10) | **NOT STARTED** | Needs a review URL and an independent tester. I can't independently accept my own work. |
 
 
