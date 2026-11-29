@@ -1,5 +1,39 @@
 # LawAid AI — Commercial Alignment (Founder Directive)
 
+> **Superseded pricing:** $9.99, $49.99 and the $147.01 Mind Mastery credit offer are superseded by the
+> 29 Nov 2026 commercial authority below. Sections 2–7 are kept as the record of the earlier change.
+
+## 0. Final commercial alignment & release qualification — 29 Nov 2026
+
+**Commercial authority implemented (test mode only):** LawAid AI **$49** one-time · TRUFiT Mind Mastery **$197**
+one-time · combined **$246** · **no purchase credits or discounted upgrades** · Mind Warriors Tribe free registration.
+
+| Area | Reconciliation |
+| --- | --- |
+| Checkout | `PRICE_CENTS` default 4900. A real Sandbox session shows **$49.00**, mode `payment`, `livemode: false`. No Stripe products or prices were created or archived; the amount is defined in each session. |
+| Earlier test purchases | $9.99 and $49.99 TEST purchases still restore (`LEGACY_PRICE_CENTS=999,4999`). |
+| Mind Mastery | $197 flat; credit logic removed. The cross-product checkout is **off** unless `MIND_MASTERY_ENROLL=on` (server) and `VITE_MIND_MASTERY_ENROLL=on` (app), so LawAid AI's release doesn't depend on the Mind Mastery integration (79-A untouched). The offer shows benefits, then "$197 one-time", then "Enrollment opens soon". |
+| Duplicate prevention | Checkout needs the receipt email. The server refuses a second LawAid purchase for an email that already has a paid one (409) and sends the customer to Restore. Stripe locks the checkout to that email (verified on the live Sandbox page). |
+| Copy | Sales page, FAQ, Pressure Check next step, Privacy page and product catalog all say $49 and $197, with no credit wording. A test fails if $9.99, $49.99, $147.01 or "credit" appears on the sales page. |
+
+**Deployment:** no Vercel project exists for this repository (checked by repository and by name in team "Adrian TRUFiT's projects"). The Vercel connector can't create projects (403), so there is **no customer review URL**. Founder action: see README → Deploy.
+
+**Acceptance (PASS / FAIL / NOT RUN):**
+
+| Requirement | Result | Evidence |
+| --- | --- | --- |
+| Genuine $49 TEST purchase | **FAIL (blocked)** | The real Sandbox checkout loads at $49.00 with the email locked. Pay returns `403 more_permissions_required` (Payment Methods Write) on `payment_pages/…/confirm`, because this sandbox's proxy attaches the server key `rk_test_…ISeD` to the browser's requests. Rechecked after the founder's key edit: still missing. |
+| Successful payment handling | **NOT RUN** (same block) | Server verification of paid sessions is covered by unit tests; no live-in-browser completion yet. |
+| Declined payment handling | **NOT RUN** (same block) | Stripe shows the same 403 before it can decline the card. |
+| Verified customer entitlement | **PASS (server)** / NOT RUN (real payment) | Signed per-product passes; forged pass re-locks the app (e2e); verify grants only paid sessions at $49 (unit). |
+| Persistent access after reload | **PASS** | e2e-wellness, e2e-commercial (reload and offline). |
+| Returning on another device | **PASS (refusal path)** / NOT RUN (success path) | Restore refuses an unknown email or code against real Stripe; success needs a real paid session. |
+| Customer delivery and recovery | **PASS** (access code on screen, "email it to myself", restore), **NOT RUN** (Stripe receipt email: test mode sends none) | |
+| Duplicate purchase prevention | **PASS** (unit, 409 + no checkout created) / NOT RUN (real second purchase) | |
+| Pricing requalification | **PASS** | See the regression results. |
+| Independent acceptance (WS10) | **NOT STARTED** | Needs a review URL and an independent tester. I can't independently accept my own work. |
+
+
 Status: **implemented in test mode, awaiting Founder approval. Not promoted to production. No live payment configuration changed.**
 
 ## 1. Preserved implementation (recoverable checkpoint)
