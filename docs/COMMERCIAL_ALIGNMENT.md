@@ -16,13 +16,28 @@ one-time · combined **$246** · **no purchase credits or discounted upgrades** 
 | Duplicate prevention | Checkout needs the receipt email. The server refuses a second LawAid purchase for an email that already has a paid one (409) and sends the customer to Restore. Stripe locks the checkout to that email (verified on the live Sandbox page). |
 | Copy | Sales page, FAQ, Pressure Check next step, Privacy page and product catalog all say $49 and $197, with no credit wording. A test fails if $9.99, $49.99, $147.01 or "credit" appears on the sales page. |
 
-**Deployment:** no Vercel project exists for this repository (checked by repository and by name in team "Adrian TRUFiT's projects"). The Vercel connector can't create projects (403), so there is **no customer review URL**. Founder action: see README → Deploy.
+**Deployment (corrected 29 Nov 2026):** the founder independently located the existing project **law-aid-ai**
+(`prj_fI81bdR3izAst1O8pCNHOpjM4ap9`), Preview deployment `dpl_2QQeTnxuD3UAAZ56g8f31zzmZva6`, READY, built from
+commit `d81659e`. No new project is needed. The earlier "no project" finding was wrong in its conclusion. The
+connector this session uses can see only 8 projects in team "Adrian TRUFiT's projects", and law-aid-ai is not one of
+them: get_project and get_deployment both return 404 in that team and with no team set. The project therefore sits
+in a scope the connector hasn't been granted. This session's network also refuses `*.vercel.app` (403 at the
+egress proxy).
+
+**Where the payment block comes from (diagnosis):**
+
+| Source | Finding |
+| --- | --- |
+| Application code | **Clean.** No `sk_`/`rk_` key, `STRIPE_SECRET_KEY` or `ACCESS_TOKEN_SECRET` appears in `src/`, `public/` or the built `dist/` bundle. The app loads no Stripe.js and no publishable key; payment happens on Stripe's hosted page. The key is read only in `api/_lib/core.js` and sent only server→Stripe. Every `/api/*` response was checked: checkout returns only `{id, url}`, and no response contains a key or `Bearer`. |
+| Testing proxy | **The cause.** This cloud sandbox's egress proxy adds the saved Stripe credential to every request to `api.stripe.com`, including the browser's own requests from Stripe's checkout page. Stripe then rejects the card step (403, then 402). An ordinary browser has no such proxy, so this cannot happen for customers. |
+| Stripe configuration | **No defect found.** A Sandbox session created at this commit shows `amount_total 4900`, `usd`, `livemode false`, mode `payment`, email locked, and metadata `product: lawaid-ai` plus an access code. |
+| Preview configuration | **Unverified.** Stripe has **no checkout session from any `law-aid-ai` preview host**. Every session in the Sandbox came from `localhost:3007` or from older, unrelated hosts. Either nobody has pressed Buy on the preview yet, or its environment variables are missing or use another Stripe account. |
 
 **Acceptance (PASS / FAIL / NOT RUN):**
 
 | Requirement | Result | Evidence |
 | --- | --- | --- |
-| Genuine $49 TEST purchase | **FAIL (blocked)** | The real Sandbox checkout loads at $49.00 with the email locked. Pay returns `403 more_permissions_required` (Payment Methods Write) on `payment_pages/…/confirm`, because this sandbox's proxy attaches the server key `rk_test_…ISeD` to the browser's requests. After the founder's second key edit the permission is present, but Stripe then refuses with 402 (raw card data isn't accepted on requests authenticated with a secret key). This is a limitation of the cloud sandbox, not a product defect. **A genuine purchase needs an ordinary browser on a deployed review URL.** |
+| Genuine $49 TEST purchase | **NOT YET RUN on the preview.** No paid LawAid session exists in the Sandbox. Earlier in-session attempts were blocked by the testing proxy (see diagnosis above). | The real Sandbox checkout loads at $49.00 with the email locked. Pay returns `403 more_permissions_required` (Payment Methods Write) on `payment_pages/…/confirm`, because this sandbox's proxy attaches the server key `rk_test_…ISeD` to the browser's requests. After the founder's second key edit the permission is present, but Stripe then refuses with 402 (raw card data isn't accepted on requests authenticated with a secret key). This is a limitation of the cloud sandbox, not a product defect. **A genuine purchase needs an ordinary browser on a deployed review URL.** |
 | Successful payment handling | **NOT RUN** (same block) | Server verification of paid sessions is covered by unit tests; no live-in-browser completion yet. |
 | Declined payment handling | **NOT RUN** (same block) | Stripe shows the same 403 before it can decline the card. |
 | Verified customer entitlement | **PASS (server)** / NOT RUN (real payment) | Signed per-product passes; forged pass re-locks the app (e2e); verify grants only paid sessions at $49 (unit). |
