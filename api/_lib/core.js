@@ -4,8 +4,8 @@
 // Flow:
 //   POST /api/checkout  -> creates a Stripe Checkout Session (one-time payment, no subscription) with a
 //                          random access code in its metadata (also printed on the Stripe invoice/receipt).
-//                          product 'lawaid-ai' ($49.99) or, after a verified LawAid purchase,
-//                          'mind-mastery' ($197.00 less the LawAid amount paid = $147.01), once per purchase.
+//                          product 'lawaid-ai' ($49) — refused if that email already owns it — or, only when
+//                          MIND_MASTERY_ENROLL=on, 'mind-mastery' ($197, no credit) after a verified LawAid purchase.
 //   POST /api/verify    -> after redirect back, retrieves the session from Stripe, checks it is a paid
 //                          purchase of that product at the expected amount, returns a signed access pass.
 //   POST /api/restore   -> email + access code -> finds the paid session in Stripe -> access pass.
@@ -17,9 +17,11 @@
 // Optional env:
 //   STRIPE_MODE          'test' (default) or 'live'. Live keys are refused unless this is 'live'.
 //   APP_URL              canonical site URL for Stripe redirects (defaults to the request origin).
-//   PRICE_CENTS          LawAid AI price, defaults to 4999. PRICE_CURRENCY defaults to 'usd'.
-//   LEGACY_PRICE_CENTS   comma list of earlier LawAid prices still honoured for restore (default 999).
-//   MIND_MASTERY_CENTS   defaults to 19700. MIND_MASTERY_LIVE must be 'on' to sell it in live mode.
+//   PRICE_CENTS          LawAid AI price, defaults to 4900 ($49). PRICE_CURRENCY defaults to 'usd'.
+//   LEGACY_PRICE_CENTS   comma list of earlier LawAid TEST prices still honoured for restore (default 999,4999).
+//   MIND_MASTERY_CENTS   defaults to 19700 ($197, no purchase credit).
+//   MIND_MASTERY_ENROLL  must be 'on' to offer the cross-product Mind Mastery checkout at all (default off
+//                        until qualified); MIND_MASTERY_LIVE must also be 'on' to sell it in live mode.
 
 import crypto from 'node:crypto';
 
@@ -32,8 +34,8 @@ export function config(env = process.env) {
     secret: env.ACCESS_TOKEN_SECRET || '',
     mode: env.STRIPE_MODE === 'live' ? 'live' : 'test',
     appUrl: (env.APP_URL || '').replace(/\/$/, ''),
-    price: Number(env.PRICE_CENTS || 4999),
-    legacyPrices: String(env.LEGACY_PRICE_CENTS ?? '999')
+    price: Number(env.PRICE_CENTS || 4900),
+    legacyPrices: String(env.LEGACY_PRICE_CENTS ?? '999,4999')
       .split(',')
       .map((x) => Number(x.trim()))
       .filter((n) => Number.isInteger(n) && n > 0),
@@ -41,6 +43,7 @@ export function config(env = process.env) {
     productName: env.PRODUCT_NAME || 'LawAid AI — Lifetime Access',
     mindMasteryPrice: Number(env.MIND_MASTERY_CENTS || 19700),
     mindMasteryLive: env.MIND_MASTERY_LIVE === 'on',
+    mindMasteryEnroll: env.MIND_MASTERY_ENROLL === 'on',
   };
 }
 
@@ -157,8 +160,7 @@ export function isValidPurchase(cfg, s, product = PRODUCTS.LAWAID) {
   if (!base) return false;
   if (product === PRODUCTS.LAWAID) return lawaidPrices(cfg).includes(s.amount_total);
   if (product === PRODUCTS.MIND_MASTERY) {
-    const credit = Number(s.metadata.credit_amount);
-    return lawaidPrices(cfg).includes(credit) && s.amount_total === cfg.mindMasteryPrice - credit && typeof s.metadata.credit_session === 'string';
+    return s.amount_total === cfg.mindMasteryPrice && typeof s.metadata.linked_session === 'string';
   }
   return false;
 }
@@ -183,13 +185,31 @@ function baseUrl(cfg, origin) {
   return base;
 }
 
+/** Paid Checkout Sessions for an email (exact and lower-case), filtered to a product. */
+async function listPaidForEmail(cfg, email, product, fetchImpl) {
+  const found = [];
+  for (const variant of new Set([email, email.toLowerCase()])) {
+    const list = await stripe(cfg, 'GET', '/checkout/sessions', { limit: 100, customer_details: { email: variant } }, fetchImpl);
+    found.push(...(list.data || []).filter((x) => !product || isValidPurchase(cfg, x, product)));
+  }
+  return found;
+}
+
+async function findPaidPurchase(cfg, email, product, fetchImpl) {
+  return (await listPaidForEmail(cfg, email, product, fetchImpl))[0] || null;
+}
+
 export async function createCheckout(cfg, { origin, email, product = PRODUCTS.LAWAID, token }, fetchImpl) {
   assertConfigured(cfg);
   if (product === PRODUCTS.MIND_MASTERY) return createMindMasteryCheckout(cfg, { origin, token }, fetchImpl);
   if (product !== PRODUCTS.LAWAID) throw new HttpError(400, 'Unknown product.', 'bad_product');
   const base = baseUrl(cfg, origin);
+  const cleanEmail = typeof email === 'string' ? email.trim() : '';
+  if (!EMAIL_RE.test(cleanEmail) || cleanEmail.length > 200) throw new HttpError(400, 'Please enter the email address for your receipt.', 'bad_email');
+  // Duplicate purchase prevention: one LawAid AI purchase per email. Stripe locks the checkout to this email.
+  if (await findPaidPurchase(cfg, cleanEmail, PRODUCTS.LAWAID, fetchImpl))
+    throw new HttpError(409, 'You already own LawAid AI with this email. Use Restore purchase with your access code.', 'already_purchased');
   const code = newAccessCode();
-  const cleanEmail = typeof email === 'string' && EMAIL_RE.test(email.trim()) ? email.trim() : undefined;
   const s = await stripe(
     cfg,
     'POST',
@@ -227,8 +247,10 @@ export async function createCheckout(cfg, { origin, email, product = PRODUCTS.LA
   return { url: s.url, id: s.id };
 }
 
-/** Mind Mastery with the LawAid AI purchase credited. Requires a verified, paid LawAid purchase; once per purchase. */
+/** Mind Mastery ($197, no credit), offered after a verified, paid LawAid purchase; once per customer purchase.
+ *  Disabled unless MIND_MASTERY_ENROLL=on, so LawAid AI's release never depends on Mind Mastery. */
 async function createMindMasteryCheckout(cfg, { origin, token }, fetchImpl) {
+  if (!cfg.mindMasteryEnroll) throw new HttpError(503, 'Mind Mastery enrollment is not open yet.', 'mm_not_available');
   if (cfg.mode === 'live' && !cfg.mindMasteryLive) throw new HttpError(503, 'Mind Mastery enrollment is not open yet.', 'mm_not_live');
   const pass = verifyPass(cfg, token);
   if (!pass || pass.p !== PRODUCTS.LAWAID) throw new HttpError(401, 'Please open LawAid AI on the device you purchased with.', 'invalid_pass');
@@ -238,17 +260,16 @@ async function createMindMasteryCheckout(cfg, { origin, token }, fetchImpl) {
     cfg,
     'GET',
     '/payment_intents/search',
-    { query: `metadata['credit_session']:'${original.id}' AND status:'succeeded'`, limit: 1 },
+    { query: `metadata['linked_session']:'${original.id}' AND status:'succeeded'`, limit: 1 },
     fetchImpl,
   );
   if (existing.data?.length) throw new HttpError(409, 'You are already enrolled in TRUFiT Mind Mastery.', 'already_enrolled');
-  const credit = original.amount_total;
-  const amount = cfg.mindMasteryPrice - credit;
+  const amount = cfg.mindMasteryPrice;
   const code = newAccessCode();
   const base = baseUrl(cfg, origin);
   const email = original.customer_details?.email || original.customer_email || undefined;
   const money = (c) => `$${(c / 100).toFixed(2)}`;
-  const meta = { app: APP_TAG, product: PRODUCTS.MIND_MASTERY, access_code: code, credit_session: original.id, credit_amount: String(credit) };
+  const meta = { app: APP_TAG, product: PRODUCTS.MIND_MASTERY, access_code: code, linked_session: original.id };
   const s = await stripe(
     cfg,
     'POST',
@@ -263,7 +284,7 @@ async function createMindMasteryCheckout(cfg, { origin, token }, fetchImpl) {
             unit_amount: amount,
             product_data: {
               name: 'TRUFiT Mind Mastery — 30-Day Transformational Program',
-              description: `Program price ${money(cfg.mindMasteryPrice)}, less your ${money(credit)} LawAid AI purchase credit. One-time payment.`,
+              description: `One-time payment of ${money(cfg.mindMasteryPrice)}. No subscription.`,
             },
           },
         },
@@ -272,11 +293,11 @@ async function createMindMasteryCheckout(cfg, { origin, token }, fetchImpl) {
       success_url: `${base}/?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${base}/?enroll=cancelled`,
       metadata: meta,
-      payment_intent_data: { metadata: meta, description: 'TRUFiT Mind Mastery (LawAid AI credit applied)' },
+      payment_intent_data: { metadata: meta, description: 'TRUFiT Mind Mastery' },
       invoice_creation: {
         enabled: true,
         invoice_data: {
-          description: 'Welcome to TRUFiT Mind Mastery. Your LawAid AI purchase was credited toward the program price.',
+          description: 'Welcome to TRUFiT Mind Mastery.',
           custom_fields: { 0: { name: 'Enrollment code', value: code } },
           metadata: { app: APP_TAG, product: PRODUCTS.MIND_MASTERY },
         },
@@ -284,7 +305,7 @@ async function createMindMasteryCheckout(cfg, { origin, token }, fetchImpl) {
     },
     fetchImpl,
   );
-  return { url: s.url, id: s.id, amount, credit };
+  return { url: s.url, id: s.id, amount };
 }
 
 export async function verifyCheckout(cfg, { sessionId }, fetchImpl) {
@@ -310,8 +331,8 @@ export async function restoreAccess(cfg, { email, code }, fetchImpl) {
   }
   const match = candidates.find((s) => isValidPurchase(cfg, s, PRODUCTS.LAWAID) && safeEqual(s.metadata.access_code, c));
   if (!match) throw new HttpError(404, 'We could not find a purchase with that email and access code.', 'no_match');
-  // Also restore a Mind Mastery enrollment bought with this purchase's credit.
-  const mm = candidates.find((s) => isValidPurchase(cfg, s, PRODUCTS.MIND_MASTERY) && s.metadata.credit_session === match.id);
+  // Also restore a Mind Mastery enrollment linked to this purchase.
+  const mm = candidates.find((s) => isValidPurchase(cfg, s, PRODUCTS.MIND_MASTERY) && s.metadata.linked_session === match.id);
   const products = mm ? [{ product: PRODUCTS.MIND_MASTERY, token: signPass(cfg, { sessionId: mm.id, email: e, product: PRODUCTS.MIND_MASTERY }), code: mm.metadata.access_code }] : [];
   return { token: signPass(cfg, { sessionId: match.id, email: e }), code: c, email: e, amount: match.amount_total, products };
 }

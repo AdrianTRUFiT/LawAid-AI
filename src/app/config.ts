@@ -15,7 +15,10 @@ export const LINKS = {
 /** Customer support contact shown on purchase, restore and privacy screens. */
 export const SUPPORT_EMAIL = (env.VITE_SUPPORT_EMAIL as string) || '';
 
-export const PRICE_LABEL = '$49.99';
+export const PRICE_LABEL = '$49';
+
+/** Cross-product Mind Mastery checkout inside LawAid AI. Off until qualified (VITE_MIND_MASTERY_ENROLL=on). */
+export const MIND_MASTERY_ENROLL = (env.VITE_MIND_MASTERY_ENROLL as string) === 'on';
 
 /** Where Mind Mastery members open their program after enrolling (not yet connected → shown as pending). */
 export const MIND_MASTERY_ACCESS_URL = (env.VITE_MIND_MASTERY_ACCESS_URL as string) || '';

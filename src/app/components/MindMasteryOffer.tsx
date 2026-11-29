@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { ArrowRight, Check, ExternalLink, Loader2, Lock } from 'lucide-react';
 import { api, useAccess } from '../access';
 import { Button, Card } from '../ui';
-import { mindMasteryWithCredit, money } from '../products';
-import { MIND_MASTERY_ACCESS_URL, SUPPORT_EMAIL } from '../config';
+import { PRODUCTS, priceLabel } from '../products';
+import { MIND_MASTERY_ACCESS_URL, MIND_MASTERY_ENROLL, SUPPORT_EMAIL } from '../config';
 
 // Benefits wording follows the founder's Mind Mastery descriptions (Notion "TRUFiT | Performance Wellness",
 // "TRUFiT Mind Mastery — Register · Recognize · Reflect"). No outcome claims, no inflated value figures.
@@ -19,7 +19,7 @@ export function MindMasteryOffer({ onContinue, compact }: { onContinue?: () => v
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   if (!pass || owns('mind-mastery')) return null;
-  const { price, credit, total } = mindMasteryWithCredit(pass.amount ?? 4999);
+  const price = PRODUCTS['mind-mastery'].priceCents;
 
   const enroll = async () => {
     setBusy(true);
@@ -47,25 +47,21 @@ export function MindMasteryOffer({ onContinue, compact }: { onContinue?: () => v
           </li>
         ))}
       </ul>
-      <dl className="mt-5 rounded-xl border border-line bg-paper p-4 text-sm" aria-label="Mind Mastery price">
-        <div className="flex justify-between">
-          <dt>Program price</dt>
-          <dd>{money(price)}</dd>
-        </div>
-        <div className="mt-1 flex justify-between text-accent">
-          <dt>Purchase credit</dt>
-          <dd>−{money(credit)}</dd>
-        </div>
-        <div className="mt-2 flex justify-between border-t border-line pt-2 text-base font-semibold">
-          <dt>Total to add</dt>
-          <dd data-testid="mm-total">{money(total)}</dd>
-        </div>
+      <dl className="mt-5 flex justify-between rounded-xl border border-line bg-paper p-4 text-base font-semibold" aria-label="Mind Mastery price">
+        <dt>Program price</dt>
+        <dd data-testid="mm-price">{priceLabel(price)} one-time</dd>
       </dl>
       <div className="mt-5 flex flex-col gap-2 sm:flex-row">
-        <Button variant="primary" className="py-3" onClick={enroll} disabled={busy}>
-          {busy ? <Loader2 size={17} className="animate-spin" aria-hidden /> : <Lock size={16} aria-hidden />}
-          {busy ? 'Opening secure checkout…' : 'Add & Enroll'}
-        </Button>
+        {MIND_MASTERY_ENROLL ? (
+          <Button variant="primary" className="py-3" onClick={enroll} disabled={busy}>
+            {busy ? <Loader2 size={17} className="animate-spin" aria-hidden /> : <Lock size={16} aria-hidden />}
+            {busy ? 'Opening secure checkout…' : 'Add & Enroll'}
+          </Button>
+        ) : (
+          <p className="self-center rounded-lg bg-paper px-3 py-2 text-sm font-medium text-muted" data-testid="mm-enroll-soon">
+            Enrollment opens soon
+          </p>
+        )}
         {onContinue && (
           <Button className="py-3" onClick={onContinue}>
             Continue to LawAid AI <ArrowRight size={17} aria-hidden />
@@ -78,7 +74,7 @@ export function MindMasteryOffer({ onContinue, compact }: { onContinue?: () => v
         </p>
       )}
       <p className="mt-3 text-xs text-muted">
-        Optional. One-time payment by secure Stripe checkout — nothing is charged unless you choose Add &amp; Enroll. Your LawAid AI purchase is already complete.
+        Optional and separate from LawAid AI{MIND_MASTERY_ENROLL ? ' — one-time payment by secure Stripe checkout, nothing is charged unless you choose Add & Enroll' : ''}. Your LawAid AI purchase is already complete.
       </p>
     </Card>
   );
@@ -94,7 +90,7 @@ export function EnrollmentSuccess() {
           <Check size={26} aria-hidden />
         </div>
         <h1 className="mt-4 text-center font-serif text-3xl font-semibold">You're enrolled in TRUFiT Mind Mastery.</h1>
-        <p className="mt-2 text-center text-muted">Your payment is confirmed{pass?.email ? ` for ${pass.email}` : ''}. Your LawAid AI purchase was credited.</p>
+        <p className="mt-2 text-center text-muted">Your payment is confirmed{pass?.email ? ` for ${pass.email}` : ''}.</p>
         <div className="mt-6 rounded-xl border border-line bg-paper p-4 text-center">
           <p className="text-xs font-semibold uppercase tracking-wider text-muted">Your enrollment code</p>
           <p className="mt-1 font-mono text-2xl font-semibold tracking-widest" data-testid="enrollment-code">

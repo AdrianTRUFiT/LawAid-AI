@@ -285,7 +285,7 @@ export function buildPressureInsight(a: PressureAnswers, campaignId = 'default',
       : undefined,
     nextStep: {
       title: 'Keep this momentum going',
-      body: 'LawAid AI organizes your dates, documents, costs and questions in one private place, and gives you the full 12 Under Pressure principles with daily check-ins and practical tools — $49.99 once, yours to keep.',
+      body: 'LawAid AI organizes your dates, documents, costs and questions in one private place, and gives you the full 12 Under Pressure principles with daily check-ins and practical tools — $49 once, yours to keep.',
     },
   };
 }

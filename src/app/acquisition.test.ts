@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CAMPAIGNS, CONCERNS, buildPressureInsight, questionsFor } from './acquisition/pressureCheck';
 import { buildMemberReport, renderReportHTML } from './reports/report';
-import { mindMasteryWithCredit, money } from './products';
+import { COMBINED_CENTS, PRODUCTS, priceLabel } from './products';
 import { emptyData } from './types';
 import { reducer } from './logic';
 
@@ -63,9 +63,11 @@ describe('Performance Wellness report', () => {
   });
 });
 
-describe('Mind Mastery credit', () => {
-  it('is $197.00 − $49.99 = $147.01', () => {
-    const m = mindMasteryWithCredit();
-    expect([money(m.price), money(m.credit), money(m.total)]).toEqual(['$197.00', '$49.99', '$147.01']);
+describe('commercial pricing authority', () => {
+  it('LawAid AI $49, Mind Mastery $197, combined $246, no credits', () => {
+    expect(priceLabel(PRODUCTS['lawaid-ai'].priceCents)).toBe('$49');
+    expect(priceLabel(PRODUCTS['mind-mastery'].priceCents)).toBe('$197');
+    expect(priceLabel(COMBINED_CENTS)).toBe('$246');
+    expect(JSON.stringify(PRODUCTS)).not.toMatch(/credit/i);
   });
 });

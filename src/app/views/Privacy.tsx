@@ -27,7 +27,7 @@ export function PrivacyContent() {
         <h2 className="font-serif text-xl font-semibold">Payment</h2>
         <ul className="mt-2 list-disc space-y-1.5 pl-5 text-muted">
           <li>LawAid AI costs {PRICE_LABEL} once. There is no subscription, no trial and no recurring charge.</li>
-          <li>After purchase you may choose to add TRUFiT Mind Mastery, with your LawAid AI purchase credited toward the program price. It is optional and is only charged if you choose Add &amp; Enroll.</li>
+          <li>TRUFiT Mind Mastery is a separate, optional program ($197 one-time). It is never added to your LawAid AI purchase and is only charged if you choose to buy it.</li>
           <li>Payments are processed by Stripe. We never see or store your card details. Stripe shares your email address and the payment status with us so we can confirm your purchase.</li>
           <li>After you pay you receive an access code. Together with the email you used at checkout, it lets you open LawAid AI on another device.</li>
           <li>{SUPPORT_EMAIL ? <>Questions about your purchase or a refund: <a className="font-medium text-accent underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.</> : 'Questions about your purchase: contact the support address on your receipt.'}</li>

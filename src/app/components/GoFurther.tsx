@@ -3,7 +3,8 @@ import { Check, ExternalLink, PlayCircle, Users } from 'lucide-react';
 import { Button, Card, Modal } from '../ui';
 import { LINKS } from '../config';
 import { useAccess } from '../access';
-import { mindMasteryWithCredit, money } from '../products';
+import { PRODUCTS, priceLabel } from '../products';
+import { MIND_MASTERY_ENROLL } from '../config';
 import { MindMasteryOffer } from './MindMasteryOffer';
 
 // Founder-approved positioning (Notion "TRUFiT | Performance Wellness", 13 Nov 2026):
@@ -15,7 +16,6 @@ export default function GoFurther() {
   const { pass, owned, owns } = useAccess();
   const [offerOpen, setOfferOpen] = useState(false);
   const enrolled = owned.find((o) => o.product === 'mind-mastery');
-  const mm = mindMasteryWithCredit(pass?.amount ?? 4999);
   return (
     <section aria-labelledby="go-further">
       <h2 id="go-further" className="font-serif text-2xl font-semibold">
@@ -55,17 +55,13 @@ export default function GoFurther() {
             <p className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-accent">
               <Check size={16} aria-hidden /> You're enrolled · code {enrolled.code}
             </p>
-          ) : pass && !owns('mind-mastery') ? (
-            <p className="mt-3 text-sm">
-              Program price {money(mm.price)} · <strong>{money(mm.total)}</strong> with your LawAid AI purchase credit
-            </p>
           ) : (
-            <p className="mt-3 text-sm">Program price {money(mm.price)}, one-time.</p>
+            <p className="mt-3 text-sm">Program price {priceLabel(PRODUCTS['mind-mastery'].priceCents)}, one-time.</p>
           )}
           <div className="mt-4 flex flex-wrap gap-2">
             {pass && !enrolled && (
               <Button variant="primary" onClick={() => setOfferOpen(true)}>
-                Enroll with my credit
+                {MIND_MASTERY_ENROLL ? 'Enroll' : 'See the program'}
               </Button>
             )}
             {LINKS.mindMastery && (

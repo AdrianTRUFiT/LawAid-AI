@@ -35,41 +35,84 @@ function Logo() {
 }
 
 function BuyButton({ label = `Get LawAid AI — ${PRICE_LABEL}` }: { label?: string }) {
+  const [open, setOpen] = useState(false);
+  const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [owned, setOwned] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+
+  const start = async () => {
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+      setError('Please enter the email address for your receipt.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    setOwned(false);
+    try {
+      const { url } = await api.startCheckout({ email: email.trim() });
+      window.location.assign(url);
+    } catch (e) {
+      const err = e as Error & { code?: string };
+      if (err.code === 'already_purchased') setOwned(true);
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+
   return (
     <div>
-      <Button
-        variant="primary"
-        className="w-full px-6 py-3.5 text-base sm:w-auto"
-        disabled={busy}
-        onClick={async () => {
-          setBusy(true);
-          setError('');
-          try {
-            const { url } = await api.startCheckout({ email: undefined });
-            window.location.assign(url);
-          } catch (e) {
-            setError((e as Error).message);
-            setBusy(false);
-          }
-        }}
-      >
-        {busy ? <Loader2 size={18} className="animate-spin" aria-hidden /> : <Lock size={17} aria-hidden />}
-        {busy ? 'Opening secure checkout…' : label}
+      <Button variant="primary" className="w-full px-6 py-3.5 text-base sm:w-auto" onClick={() => setOpen(true)}>
+        <Lock size={17} aria-hidden />
+        {label}
       </Button>
-      {error && (
-        <p role="alert" className="mt-2 text-sm text-danger">
-          {error}
-        </p>
+      {open && (
+        <Modal title={restoring ? 'Restore your purchase' : 'Get LawAid AI'} onClose={() => (setOpen(false), setRestoring(false))}>
+          {restoring ? (
+            <RestoreForm initialEmail={email} onDone={() => setOpen(false)} />
+          ) : (
+            <form
+              noValidate
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                start();
+              }}
+            >
+              <p className="text-sm text-muted">
+                {PRICE_LABEL} one-time — yours to keep, no subscription. Enter the email for your receipt; you'll pay securely with Stripe on the next screen.
+              </p>
+              <Field label="Email for your receipt">
+                {(id) => <TextInput id={id} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />}
+              </Field>
+              {error && (
+                <p role="alert" className={`text-sm ${owned ? 'text-ink' : 'text-danger'}`}>
+                  {error}
+                </p>
+              )}
+              {owned ? (
+                <Button variant="primary" className="w-full" onClick={() => setRestoring(true)}>
+                  Restore my purchase
+                </Button>
+              ) : (
+                <Button variant="primary" type="submit" className="w-full py-3" disabled={busy}>
+                  {busy ? <Loader2 size={18} className="animate-spin" aria-hidden /> : <Lock size={17} aria-hidden />}
+                  {busy ? 'Opening secure checkout…' : `Continue to secure checkout — ${PRICE_LABEL}`}
+                </Button>
+              )}
+              <p className="text-center text-xs text-muted">Secure checkout by Stripe. We never see your card details.</p>
+            </form>
+          )}
+        </Modal>
       )}
     </div>
   );
 }
 
-export function RestoreForm({ onDone }: { onDone?: () => void }) {
+export function RestoreForm({ onDone, initialEmail = '' }: { onDone?: () => void; initialEmail?: string }) {
   const { grant, addOwned } = useAccess();
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialEmail);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

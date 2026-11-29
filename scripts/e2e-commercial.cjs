@@ -1,6 +1,6 @@
 // Commercial journey: campaign Pressure Check → adaptive questions → instant insight →
-// downloadable one-page report → emailed report with consent → $49.99 offer → (after purchase)
-// Mind Mastery offer with $197.00 / −$49.99 / $147.01 and server-side credit verification.
+// downloadable one-page report → emailed report with consent → $49 checkout (email first, duplicate
+// prevention) → (after purchase) Mind Mastery shown at $197 with enrollment unavailable until qualified.
 // Needs: server from scripts/serve.mjs with LEAD_WEBHOOK_URL=http://localhost:3099/hook (this script
 // runs that capture server), and LAWAID_ACCESS_FILE (a pass signed by that server).
 const { chromium, devices } = require('playwright');
@@ -46,10 +46,11 @@ const hook = http
       await p.goto(`${BASE}/?campaign=holidays`);
       const card = p.getByTestId('pressure-check');
       await card.getByText(/The holidays don't stop when your life falls apart/).waitFor();
-      assert(await p.getByText('$49.99').first().isVisible(), '$49.99 price visible');
-      assert((await p.getByText('$9.99').count()) === 0, 'no old $9.99 price');
+      assert(await p.getByText('$49', { exact: false }).first().isVisible(), '$49 price visible');
+      const bodyText = await p.locator('body').innerText();
+      assert(!/\$9\.99|\$49\.99|\$147\.01|credit/i.test(bodyText), 'no superseded prices or credits');
       assert(await p.getByText('Powered by TRUFiT Performance Wellness').first().isVisible(), 'powered-by line');
-      log('Campaign link opens with the seasonal question; price shows $49.99; "Powered by TRUFiT Performance Wellness"');
+      log('Campaign link opens with the seasonal question; price $49 (no $9.99/$49.99/$147.01/credit); "Powered by TRUFiT Performance Wellness"');
 
       // 2–3. Concern + adaptive questions
       await card.getByRole('radio', { name: 'Dealing with my ex or the other side' }).click();
@@ -92,40 +93,47 @@ const hook = http
       assert(lead.report.answers.some((x) => x.a === 'I react before I think') && lead.campaign === 'The Cost of the Holidays', 'report content forwarded');
       log('Emailed report requires a valid email + explicit consent; marketing opt-in is separate and off by default');
 
-      // 7. Purchase CTA from the insight → real Stripe Checkout at $49.99
-      await p.getByTestId('report').scrollIntoViewIfNeeded();
-      const created = await p.evaluate(async () => {
-        const r = await fetch('/api/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-        return { status: r.status, body: await r.json() };
-      });
-      assert(created.status === 200 && /^https:\/\/checkout\.stripe\.com\//.test(created.body.url), `checkout created ${created.status}`);
-      log('Buy button creates a real Stripe Sandbox checkout ($49.99 one-time)');
+      // 7. Buy: email first (duplicate prevention), then a real Stripe Sandbox checkout at $49
+      await p.getByRole('button', { name: /Get LawAid AI — \$49/ }).first().click();
+      const dlg = p.getByRole('dialog', { name: 'Get LawAid AI' });
+      await dlg.getByRole('button', { name: /Continue to secure checkout — \$49/ }).click();
+      await dlg.getByText('Please enter the email address for your receipt.').waitFor();
+      await dlg.getByLabel('Email for your receipt').fill(`buyer.${label}.${Date.now()}@example.com`);
+      await dlg.getByRole('button', { name: /Continue to secure checkout/ }).click();
+      await p.waitForURL(/checkout\.stripe\.com/, { timeout: 30000 }).catch(() => undefined);
+      const onStripe = p.url().includes('checkout.stripe.com') || (await p.evaluate(() => location.href)).includes('checkout.stripe.com');
+      assert(onStripe, 'redirected to Stripe Checkout');
+      await p.goto(BASE);
+      const noEmail = await p.evaluate(async () => (await fetch('/api/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status);
+      assert(noEmail === 400, 'checkout without email refused');
+      log('Buy asks for the receipt email, then opens a real Stripe Sandbox checkout ($49); no-email checkout refused (400)');
 
       // 8. Post-purchase Mind Mastery offer
       await p.evaluate((v) => {
         const pass = JSON.parse(v);
-        localStorage.setItem('lawaid.access.v1', JSON.stringify({ ...pass, amount: 4999 }));
+        localStorage.setItem('lawaid.access.v1', JSON.stringify({ ...pass, amount: 4900 }));
       }, PASS);
-      await p.goto(`${BASE}/#/steady`);
+      await p.goto(`${BASE}/?reload=1#/steady`);
       await p.getByLabel(/organizing tool, not legal advice/).check();
       await p.getByRole('button', { name: 'Get started' }).click();
       await p.getByLabel('Give your case a name').fill('Smith divorce');
       await p.getByRole('button', { name: 'Continue' }).click();
       await p.getByRole('button', { name: 'Go to my case' }).click();
       await p.evaluate(() => (window.location.hash = '#/steady'));
-      await p.getByRole('button', { name: 'Enroll with my credit' }).click();
+      await p.getByRole('button', { name: 'See the program' }).click();
       const offer = p.getByRole('dialog').getByTestId('mind-mastery-offer');
       const ot = await offer.innerText();
       const idx = (s) => ot.indexOf(s);
       assert(idx('30-Day Transformational Program') > -1 && idx('Program price') > idx('30 days of guided lessons'), 'benefits shown before price');
-      assert(ot.includes('$197.00') && ot.includes('−$49.99') && ot.includes('$147.01'), 'price table');
+      assert(ot.includes('$197 one-time') && !/credit|147\.01|49\.99/i.test(ot), 'Mind Mastery $197, no credit');
       assert(!/remaining investment|value of|worth \$/i.test(ot), 'no inflated value language');
-      assert((await offer.getByRole('button', { name: 'Add & Enroll' }).count()) === 1 && (await offer.getByRole('button', { name: /Continue to LawAid AI/ }).count()) === 1, 'both actions');
-      log('Mind Mastery offer: benefits first, then $197.00 / −$49.99 / Total to add $147.01; Add & Enroll + Continue');
+      assert((await offer.getByRole('button', { name: 'Add & Enroll' }).count()) === 0, 'cross-product purchase control unavailable');
+      assert(await offer.getByTestId('mm-enroll-soon').isVisible(), 'enrollment opens soon');
+      log('Mind Mastery: benefits first, $197 one-time, no credit; purchase control unavailable until qualified');
 
-      await offer.getByRole('button', { name: 'Add & Enroll' }).click();
-      await offer.getByText(/could not find that purchase|could not be verified/).waitFor({ timeout: 30000 });
-      log('Credit is verified server-side with Stripe: a pass without a real paid purchase is refused (no checkout created)');
+      const mmApi = await p.evaluate(async (t) => (await fetch('/api/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ product: 'mind-mastery', token: JSON.parse(t).token }) })).json(), PASS);
+      assert(mmApi.code === 'mm_not_available', `server keeps Mind Mastery checkout unavailable (${mmApi.code})`);
+      log('Server also refuses the Mind Mastery checkout (mm_not_available) — LawAid release independent of Mind Mastery');
       await offer.getByRole('button', { name: /Continue to LawAid AI/ }).click();
 
       // 9. Member report

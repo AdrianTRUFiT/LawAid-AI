@@ -12,7 +12,7 @@ export interface AccessPass {
   code: string;
   email: string;
   verifiedAt: string;
-  /** Amount paid in cents (used for the Mind Mastery purchase credit). */
+  /** Amount paid in cents (from Stripe, informational). */
   amount?: number;
 }
 

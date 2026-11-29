@@ -239,7 +239,7 @@ async function audit(page, ctx, where) {
     }
     // Mind Mastery offer + member report
     await page.evaluate(() => (window.location.hash = '#/steady'));
-    await page.getByRole('button', { name: 'Enroll with my credit' }).click();
+    await page.getByRole('button', { name: 'See the program' }).click();
     await page.getByRole('dialog').getByTestId('mind-mastery-offer').waitFor();
     issues.push(...(await audit(page, opts, `${name} Mind Mastery offer`)));
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}-mm-offer.png`) });

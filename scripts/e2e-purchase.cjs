@@ -41,9 +41,21 @@ async function inAnyFrame(page, selector, timeout = 30000) {
   throw new Error(`Stripe field not found: ${selector}`);
 }
 
+async function startBuy(page, email) {
+  await page.getByRole('button', { name: /Get LawAid AI/ }).first().click();
+  const d = page.getByRole('dialog', { name: 'Get LawAid AI' });
+  await d.getByLabel('Email for your receipt').fill(email);
+  await d.getByRole('button', { name: /Continue to secure checkout/ }).click();
+}
+
 async function payWithTestCard(page, card = '4242424242424242') {
   await page.waitForURL(/checkout\.stripe\.com/, { timeout: 30000 });
-  await (await inAnyFrame(page, 'input[name=email], input[placeholder="you@example.com"]')).fill(EMAIL);
+  try {
+    const em = await inAnyFrame(page, 'input[name=email], input[placeholder="you@example.com"]', 4000);
+    if (await em.isEditable()) await em.fill(EMAIL);
+  } catch {
+    /* email already set by the app (customer_email) */
+  }
   // Choose "Card" in the payment-method list (inside the Stripe frame).
   await page.waitForTimeout(800);
   for (const f of page.frames()) {
@@ -89,19 +101,19 @@ async function payWithTestCard(page, card = '4242424242424242') {
 
     await a.goto(BASE);
     await a.getByRole('heading', { name: /Get through your legal case/ }).waitFor();
-    assert(await a.getByText('$49.99').first().isVisible(), 'price shown');
+    assert(await a.getByText('$49', { exact: false }).first().isVisible(), 'price shown');
     await shot(a, 'p01-landing');
-    log('Landing page shows the offer and $49.99 price; app is locked');
+    log('Landing page shows the offer and $49 price; app is locked');
 
     // Cancelled checkout -> notice, no access
-    await a.getByRole('button', { name: /Get LawAid AI/ }).first().click();
+    await startBuy(a, EMAIL);
     await a.waitForURL(/checkout\.stripe\.com/, { timeout: 30000 });
     await a.goto(`${BASE}/?checkout=cancelled`);
     await a.getByText(/Checkout was cancelled — you have not been charged/).waitFor();
     log('Cancelled checkout returns to the landing page with "not charged" notice');
 
     // Declined card: Stripe shows an error, nothing is unlocked
-    await a.getByRole('button', { name: /Get LawAid AI/ }).first().click();
+    await startBuy(a, EMAIL);
     await payWithTestCard(a, '4000000000000002');
     const declined = await inAnyFrame(a, 'text=/declined/i', 45000);
     assert(await declined.isVisible(), 'decline message shown');
@@ -112,7 +124,7 @@ async function payWithTestCard(page, card = '4242424242424242') {
     await a.getByRole('heading', { name: /Get through your legal case/ }).waitFor();
 
     // Real purchase
-    await a.getByRole('button', { name: /Get LawAid AI/ }).first().click();
+    await startBuy(a, EMAIL);
     await payWithTestCard(a);
     await a.waitForURL((u) => u.toString().startsWith(BASE), { timeout: 60000 });
     log('Paid with Stripe test card 4242 and was redirected back');
