@@ -72,4 +72,4 @@ Nothing existing was redesigned. Every prior feature test still passes (see Test
 | Real Stripe Sandbox session | `payment`, 4999 USD, `livemode: false`, no recurring price |
 | `scripts/e2e.cjs`: every existing feature on desktop, iPhone 13, iPhone SE and iPad Mini | 79 / 79 checks pass, no console errors |
 | `scripts/e2e-wellness.cjs`: wellness tools, persistence, restore refusal against Stripe, forged-pass relock, API negatives (desktop and phone) | 28 / 28 checks pass |
-| `scripts/responsive-audit.cjs`: 7 phone and tablet sizes, every page and dialog | see the README, rerun after this change |
+| `scripts/responsive-audit.cjs`: 7 phone and tablet sizes, every page and dialog, now including the Pressure Check, insight report, restore dialog, Mind Mastery offer and member report | 0 issues |

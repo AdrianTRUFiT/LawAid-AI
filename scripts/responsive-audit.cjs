@@ -186,9 +186,11 @@ async function audit(page, ctx, where) {
       for (let i = 0; i < 3; i++) await pc.getByRole('radio').first().click();
       await pp.getByTestId('report').waitFor();
       pIssues.push(...(await audit(pp, opts, `${name} insight + report`)));
-      if (SHOTS) await pp.screenshot({ path: path.join(SHOTS, `${name}-insight.png`), fullPage: true });
       await pp.getByRole('button', { name: 'Restore purchase' }).first().click();
       pIssues.push(...(await audit(pp, opts, `${name} restore dialog`)));
+      await pp.keyboard.press('Escape');
+      // Full-page screenshots briefly reset touch emulation, so take them after measuring.
+      if (SHOTS) await pp.screenshot({ path: path.join(SHOTS, `${name}-insight.png`), fullPage: true });
       if (SHOTS) await pp.screenshot({ path: path.join(SHOTS, `${name}-paywall.png`), fullPage: true });
       if (pIssues.length) console.log(pIssues.map((i) => '    ' + i).join('\n'));
       all.push(...pIssues);
